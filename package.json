@@ -1,0 +1,26 @@
+{
+  "name": "miniannapolis",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c magenta,cyan \"npm run dev -w @ma/server\" \"npm run dev -w @ma/web\"",
+    "dev:desktop": "concurrently -n server,desktop -c magenta,cyan \"npm run dev -w @ma/server\" \"npm run dev -w @ma/desktop\"",
+    "build": "npm run build -w @ma/web",
+    "build:desktop": "npm run build -w @ma/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

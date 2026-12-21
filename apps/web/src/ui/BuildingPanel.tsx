@@ -1,0 +1,40 @@
+import { BUILDINGS, type BuildingId } from '@ma/shared';
+import { PERSONAS } from './personas';
+
+export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
+  const b = BUILDINGS[id];
+  const p = PERSONAS[id];
+  const status =
+    b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;
+
+  return (
+    <div className="panel-backdrop" onClick={onClose}>
+      <aside className={`panel district-${b.district}`} onClick={(e) => e.stopPropagation()}>
+        <button className="panel-close" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+        <div className="panel-emoji">{b.emoji}</div>
+        <h2>{b.name}</h2>
+        <p className="panel-tagline">{b.tagline}</p>
+        <span className={`chip ${b.phase === 1 ? 'chip-next' : ''}`}>{status}</span>
+
+        <div className="speech">
+          <div className="speech-avatar" aria-hidden>
+            👩🏻
+          </div>
+          <div>
+            <div className="speech-name">{p.role}</div>
+            <div className="speech-text">“{p.greeting}”</div>
+          </div>
+        </div>
+
+        <h3>Coming to this building</h3>
+        <ul className="coming">
+          {p.coming.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  );
+}

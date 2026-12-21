@@ -1,0 +1,16 @@
+{
+  "name": "@ma/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@ma/shared": "*",
+    "hono": "^5.0.4"
+  }
+}
