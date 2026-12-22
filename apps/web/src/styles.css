@@ -109,7 +109,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Building panel: a floating Y2K window ---------- */
 .panel-backdrop {
-  position: fixed; inset: 0; background: rgba(90, 20, 110, 0.12);
+  position: fixed; inset: 0; z-index: 100; background: rgba(90, 20, 110, 0.12);
   display: flex; justify-content: flex-end; animation: fade 0.15s ease-out;
 }
 .panel {
@@ -335,3 +335,108 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ct-done-list { text-align: left; display: inline-block; margin: 0 0 6px; font-size: 15px; }
 .ct-done .ct-row { justify-content: center; margin-top: 8px; }
 @keyframes pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* ---------- Town Hall ---------- */
+.th-stack { display: flex; flex-direction: column; gap: 12px; }
+.th-tabs button { padding: 8px 4px; font-size: 13.5px; }
+.th-tabs button span { font-style: normal; }
+.th-tabs button.th-due:not(.is-on)::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--hot); vertical-align: middle; animation: twinkle 1.2s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: 0.35; } to { opacity: 1; } }
+.th-talk { margin: 0; }
+.th-h { margin: 0; font-size: 20px; font-weight: 900; font-style: italic; color: var(--hot); }
+.th-back { align-self: flex-start; padding: 0; }
+.th-label { display: block; margin: 10px 0 4px; font-size: 12.5px; font-weight: 900; color: var(--violet); }
+.th-area { width: 100%; resize: vertical; line-height: 1.4; font-size: 14px; }
+.th-full { width: 100%; margin-top: 6px; }
+.th-note { font-size: 12.5px; margin-top: 8px; }
+.th-sub { margin: 6px 0 -4px; }
+
+.th-iam-text { font-size: 16px; font-weight: 700; font-style: italic; color: var(--ink); }
+textarea.th-iam-text { border-color: transparent; background: linear-gradient(100deg, #fff0f8, #f4ecff); }
+.th-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.th-theme { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--violet); background: #f1e6ff; }
+
+.th-wheelcard { display: grid; grid-template-columns: 200px 1fr; gap: 12px; align-items: center; }
+.th-wheel { width: 200px; height: 200px; overflow: visible; }
+.th-wheel-ring { fill: none; stroke: #f3d6e8; stroke-width: 1; stroke-dasharray: 2 3; }
+.th-wedge { cursor: pointer; }
+.th-wedge-bg { fill: #fff6fb; stroke: #fff; stroke-width: 2; }
+.th-wedge-fill { stroke: #fff; stroke-width: 2; opacity: 0.88; transition: opacity 0.15s; }
+.th-wedge:hover .th-wedge-fill, .th-wedge.is-on .th-wedge-fill { opacity: 1; }
+.th-wedge.is-on .th-wedge-bg { fill: #ffe0f0; }
+.th-wedge-emoji { font-size: 15px; text-anchor: middle; dominant-baseline: central; }
+.th-wedge-num { font-size: 12px; font-weight: 900; fill: #fff; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(80, 0, 60, 0.35); stroke-width: 2px; }
+.th-wheel-side { min-width: 0; }
+.th-area-name { font-weight: 900; font-style: italic; font-size: 15px; }
+
+.th-quest { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.th-qstep { display: flex; align-items: center; gap: 10px; border: 0; border-radius: 14px; padding: 8px 10px; background: #fff7fc; box-shadow: 0 0 0 2px var(--blush); text-align: left; }
+.th-qstep:hover { box-shadow: 0 0 0 2px var(--pink); }
+.th-qnum { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: var(--hot); background: #fff; box-shadow: 0 0 0 2px var(--pink); }
+.th-qstep.is-half .th-qnum { background: var(--blush); }
+.th-qstep.is-done .th-qnum { color: #fff; background: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
+.th-qtitle { flex: 1; font-weight: 800; }
+.th-qstep small { opacity: 0.6; font-size: 12px; }
+.th-draft { width: 100%; }
+.th-prompt .th-q { display: block; font-weight: 800; margin-bottom: 6px; }
+.th-slider { display: grid; grid-template-columns: 150px 1fr 26px; gap: 10px; align-items: center; padding: 5px 0; }
+.th-slider-name { font-weight: 800; font-size: 14px; }
+.th-slider b { text-align: right; font-size: 16px; }
+
+.th-pick { display: flex; gap: 10px; cursor: pointer; opacity: 0.55; transition: opacity 0.15s; }
+.th-pick.is-on { opacity: 1; }
+.th-pick input { margin-top: 4px; accent-color: var(--hot); }
+.th-pick p { margin: 4px 0; font-size: 14px; }
+.th-why { opacity: 0.8; font-size: 13px !important; }
+
+.th-tier { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 900; font-style: italic; color: #fff; vertical-align: middle; }
+.tier-necessary { --t: var(--hot); }
+.tier-want { --t: var(--violet); }
+.tier-nice { --t: #18b6e0; }
+.th-tier { background: var(--t); }
+.th-tierhead { margin: 2px 0 6px; font-size: 12.5px; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: 1.3px; color: var(--t); }
+.th-goal { margin-bottom: 8px; border-radius: 18px; background: #fff; border-left: 6px solid var(--area); box-shadow: 0 3px 10px rgba(120, 0, 90, 0.08); overflow: hidden; }
+.th-goal.is-done, .th-goal.is-parked { opacity: 0.7; }
+.th-goal.is-done .th-goal-title { text-decoration: line-through; }
+.th-goal-head { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 11px 12px; text-align: left; }
+.th-goal-emoji { font-size: 20px; }
+.th-goal-title { flex: 1; font-weight: 900; font-size: 15px; }
+.th-goal-ms { font-weight: 900; color: var(--area); }
+.th-goal-hint { font-size: 11px; font-weight: 800; color: #c46a00; background: #fff3d6; padding: 2px 7px; border-radius: 999px; }
+.th-caret { color: var(--area); font-size: 13px; }
+.th-goal-body { padding: 0 14px 14px; border-top: 1px dashed var(--blush); }
+.th-goal-actions { margin-top: 12px; }
+.th-addgoal { display: flex; flex-direction: column; gap: 8px; }
+.th-others summary { cursor: pointer; font-weight: 900; color: var(--violet); margin-bottom: 8px; }
+.th-dim { opacity: 0.55; }
+
+.th-sprinthead { display: flex; align-items: center; justify-content: space-between; }
+.th-big { font-size: 24px; font-weight: 900; font-style: italic; color: var(--hot); line-height: 1.1; }
+.th-sprinthead small { opacity: 0.7; }
+.th-weeks { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.th-week { position: relative; height: 46px; border: 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 2px var(--blush); overflow: hidden; padding: 0; }
+.th-week-bar { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #ffb6dc, var(--pink)); }
+.th-week.is-win .th-week-bar { background: linear-gradient(180deg, #ff9fd2, var(--hot)); }
+.th-week-n { position: relative; font-size: 12px; font-weight: 900; color: var(--ink); }
+.th-week.is-win .th-week-n { color: #fff; font-size: 15px; }
+.th-week.is-future { opacity: 0.5; }
+.th-week.is-now { box-shadow: 0 0 0 2px var(--violet); }
+.th-week.is-on { box-shadow: 0 0 0 3px var(--hot); opacity: 1; }
+.th-score { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.th-pct { font-size: 32px; font-weight: 900; font-style: italic; color: var(--violet); text-align: right; line-height: 1; }
+.th-pct small { display: block; font-size: 12px; font-style: normal; opacity: 0.7; }
+.th-pct.is-win { color: var(--hot); text-shadow: 0 0 14px rgba(255, 61, 154, 0.35); }
+.th-actions { background: #fff; border-radius: 18px; padding: 10px 14px 12px; border-top: 5px solid var(--area); box-shadow: 0 3px 10px rgba(120, 0, 90, 0.08); }
+.th-actions-head { font-weight: 900; font-size: 14px; color: var(--ink); margin-bottom: 2px; }
+.th-actions .ct-check { cursor: default; }
+.th-checkrow { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.th-when { display: inline-flex; gap: 4px; }
+.th-when .ct-input { padding: 4px 6px; font-size: 12.5px; }
+.th-when .ct-time-in { width: 88px; }
+.ct-sprintideas { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--blush); }
+.ct-sprintideas small { font-weight: 800; color: var(--violet); }
+@media (max-width: 520px) {
+  .th-wheelcard { grid-template-columns: 1fr; justify-items: center; }
+  .th-slider { grid-template-columns: 120px 1fr 26px; }
+}
+.ct-check.is-picked .ct-box { background: var(--hot); border-color: var(--hot); }

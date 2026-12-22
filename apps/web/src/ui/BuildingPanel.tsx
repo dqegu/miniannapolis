@@ -1,11 +1,13 @@
 import { BUILDINGS, type BuildingId } from '@ma/shared';
 import { PERSONAS } from './personas';
 import { ClockTower } from './ClockTower';
+import { TownHall } from './TownHall';
 
 export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
-  const built = id === 'clock-tower';
+  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : null;
+  const built = !!Built;
   const status =
     b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;
 
@@ -22,7 +24,7 @@ export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => 
         {built ? (
           <div className="panel-body">
             <p className="panel-tagline">{b.tagline}</p>
-            <ClockTower />
+            {Built && <Built />}
           </div>
         ) : (
         <div className="panel-body">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CalendarEvent, CalendarResponse, CalendarSourceId, DayPlan, PlanPriority, PlanStats } from '@ma/shared';
-import { addEvent, deleteEvent, getCalendar, getPlan, getPlanStats, savePlan, syncCalendar } from './api';
+import { addEvent, deleteEvent, getCalendar, getPlan, getPlanStats, getTownHall, savePlan, syncCalendar } from './api';
 
 // ---------------------------------------------------------------- date helpers (local time)
 
@@ -347,6 +347,15 @@ const DURATIONS = [30, 45, 60, 90, 120];
 function PlanRitual({ date, onDone, onSeeDay }: { date: string; onDone: (s: PlanStats) => void; onSeeDay: () => void }) {
   const { cal, plan, error } = useDay(date);
   const [step, setStep] = useState(0);
+  // This week's unfinished sprint actions, offered as ideas for the top 3.
+  const [sprintIdeas, setSprintIdeas] = useState<string[]>([]);
+  useEffect(() => {
+    getTownHall().then((t) => {
+      if (!t.sprint || date < t.sprint.start || date > t.sprint.end) return;
+      const wk = Math.floor(Math.round((dayStart(date).getTime() - dayStart(t.sprint.start).getTime()) / 864e5) / 7) + 1;
+      setSprintIdeas(t.actions.filter((a) => a.week === wk && !a.done).map((a) => a.title));
+    }, () => undefined);
+  }, [date]);
   const [items, setItems] = useState<PlanPriority[]>([]);
   const [wake, setWake] = useState('06:00');
   const [bed, setBed] = useState('22:00');
@@ -466,6 +475,20 @@ function PlanRitual({ date, onDone, onSeeDay }: { date: string; onDone: (s: Plan
               />
             </div>
           ))}
+          {sprintIdeas.filter((t) => !items.some((p) => p.text === t)).length > 0 && (
+            <div className="ct-sprintideas">
+              <small>🏁 From this week’s sprint:</small>
+              <div className="ct-suggest">
+                {sprintIdeas.filter((t) => !items.some((p) => p.text === t)).map((t) => (
+                  <button key={t} className="ct-chipbtn" onClick={() => {
+                    const i = items.findIndex((p) => !p.text.trim());
+                    if (i >= 0) update(i, { text: t });
+                    else if (items.length < 5) setItems((xs) => [...xs, { text: t, done: false, start: null, minutes: 60 }]);
+                  }}>＋ {t}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {items.length < 5 && (
             <button className="ct-link" onClick={() => setItems((xs) => [...xs, { text: '', done: false, start: null, minutes: 60 }])}>＋ one more (max 5)</button>
           )}

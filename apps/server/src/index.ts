@@ -7,6 +7,9 @@ import { db } from './db.ts';
 import { createICloudEvent, deleteICloudEvent, icloudConfigured } from './calendar/icloud.ts';
 import { getCalendar, startCalendarSync, syncCalendars } from './calendar/sync.ts';
 import { getPlan, planStats, savePlan } from './plans.ts';
+import * as th from './townhall.ts';
+import { draftProfile, questIsEmpty } from './quest.ts';
+import { aiErrorMessage } from './ai.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -89,6 +92,57 @@ app.put('/api/plans/:date', async (c) => {
   const body = (await c.req.json()) as Partial<DayPlan> & { ritual?: boolean };
   return c.json(savePlan(date, body, !!body.ritual));
 });
+
+// ---------------------------------------------------------------- Town Hall: dream life, goals, sprints
+
+const id = (v: string) => Number(v) || 0;
+const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : 'Failed' });
+
+app.get('/api/townhall', (c) => c.json(th.townHallState()));
+app.put('/api/townhall/profile', async (c) => c.json(th.saveProfile(await c.req.json())));
+app.put('/api/townhall/quest/:step', async (c) => c.json(th.saveQuestStep(c.req.param('step'), await c.req.json())));
+app.post('/api/townhall/quest/draft', async (c) => {
+  const quest = th.getQuest();
+  if (questIsEmpty(quest)) return c.json({ error: 'Answer at least one Discovery Quest session first' }, 400);
+  try {
+    return c.json(await draftProfile(quest, th.getProfile(), th.listGoals()));
+  } catch (e) {
+    return c.json({ error: aiErrorMessage(e) }, 502);
+  }
+});
+
+app.post('/api/goals', async (c) => {
+  try { return c.json(th.createGoal(await c.req.json())); } catch (e) { return c.json(fail(e), 400); }
+});
+app.put('/api/goals/:id', async (c) => {
+  const g = th.updateGoal(id(c.req.param('id')), await c.req.json());
+  return g ? c.json(g) : c.json({ error: 'No such goal' }, 404);
+});
+app.delete('/api/goals/:id', (c) => { th.deleteGoal(id(c.req.param('id'))); return c.json({ ok: true }); });
+
+app.post('/api/sprints', async (c) => {
+  const b = (await c.req.json()) as { start: string; goalIds: number[] };
+  try { return c.json(th.createSprint(b.start, b.goalIds ?? [])); } catch (e) { return c.json(fail(e), 400); }
+});
+app.put('/api/sprints/:id', async (c) => {
+  try {
+    const s = th.updateSprint(id(c.req.param('id')), await c.req.json());
+    return s ? c.json(s) : c.json({ error: 'No such sprint' }, 404);
+  } catch (e) { return c.json(fail(e), 400); }
+});
+
+app.post('/api/actions', async (c) => {
+  try { return c.json(th.createAction(await c.req.json())); } catch (e) { return c.json(fail(e), 400); }
+});
+app.put('/api/actions/:id', async (c) => {
+  const a = th.updateAction(id(c.req.param('id')), await c.req.json());
+  return a ? c.json(a) : c.json({ error: 'No such action' }, 404);
+});
+app.delete('/api/actions/:id', (c) => { th.deleteAction(id(c.req.param('id'))); return c.json({ ok: true }); });
+
+app.put('/api/reviews/:sprint/:week', async (c) =>
+  c.json(th.saveReview(id(c.req.param('sprint')), id(c.req.param('week')), await c.req.json())),
+);
 
 startCalendarSync();
 

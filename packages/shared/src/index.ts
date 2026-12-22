@@ -154,3 +154,171 @@ export interface PlanStats {
   /** The morning-vs-evening planning experiment: how much of each plan got done. */
   experiment: Record<'morning' | 'evening', { days: number; completion: number | null }>;
 }
+
+// ---------------------------------------------------------------- Town Hall: dream life, goals, sprints
+
+export const LIFE_AREAS = [
+  { id: 'health', name: 'Health & body', emoji: '💪' },
+  { id: 'mind', name: 'Mind & spirit', emoji: '🔮' },
+  { id: 'career', name: 'Career & study', emoji: '🎓' },
+  { id: 'money', name: 'Money', emoji: '💸' },
+  { id: 'love', name: 'Love', emoji: '💖' },
+  { id: 'people', name: 'Friends & family', emoji: '👯‍♀️' },
+  { id: 'home', name: 'Home & style', emoji: '🏡' },
+  { id: 'fun', name: 'Fun & adventure', emoji: '✈️' },
+] as const;
+export type LifeAreaId = (typeof LIFE_AREAS)[number]['id'];
+
+export interface DreamArea {
+  area: LifeAreaId;
+  /** Wheel of Life score, 1–10. */
+  satisfaction: number | null;
+  /** The end state, present tense, as identity ("I am…", "I live…"). */
+  vision: string;
+  /** The 5-year chapter: one sentence. */
+  chapter: string;
+}
+
+export interface DreamProfile {
+  /** One or two "I am" sentences that sum up the dream life. */
+  summary: string;
+  themes: string[];
+  areas: DreamArea[];
+  updatedAt: string | null;
+}
+
+/** Discovery Quest answers: quest step id -> prompt id -> answer. */
+export type QuestAnswers = Record<string, Record<string, string>>;
+
+export type GoalTier = 'necessary' | 'want' | 'nice';
+export type GoalStatus = 'active' | 'done' | 'parked';
+
+export interface Milestone {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** A 1-year goal. */
+export interface Goal {
+  id: number;
+  title: string;
+  area: LifeAreaId;
+  tier: GoalTier;
+  /** The felt reason. */
+  why: string;
+  /** A short moment implying it's already done (feeds the Bedroom). */
+  scene: string;
+  /** "What does the me who has this do daily?" (becomes a Garden habit later). */
+  identity: string;
+  milestones: Milestone[];
+  status: GoalStatus;
+  createdAt: string;
+}
+
+export type NewGoal = Pick<Goal, 'title' | 'area' | 'tier'> & Partial<Pick<Goal, 'why' | 'scene' | 'identity'>>;
+
+/** A 12-week sprint. */
+export interface Sprint {
+  id: number;
+  /** Monday the sprint starts, YYYY-MM-DD. */
+  start: string;
+  /** Sunday the sprint ends (start + 83 days). */
+  end: string;
+  goalIds: number[];
+}
+
+/** A controllable weekly action (a lead measure). */
+export interface WeeklyAction {
+  id: number;
+  sprintId: number;
+  /** Week of the sprint, 1–12. */
+  week: number;
+  goalId: number | null;
+  title: string;
+  done: boolean;
+  /** Optional calendar slot, local "YYYY-MM-DDTHH:MM". */
+  when: string | null;
+}
+
+export interface WeekReview {
+  sprintId: number;
+  week: number;
+  wins: string;
+  lessons: string;
+  /** % of planned actions done when the review was saved. */
+  score: number;
+  reviewedAt: string;
+}
+
+export interface TownHallState {
+  profile: DreamProfile;
+  quest: QuestAnswers;
+  goals: Goal[];
+  /** The sprint running today (or the next one queued), else null. */
+  sprint: Sprint | null;
+  /** Week of `sprint` that contains today (1–12; 0 if it hasn't started). */
+  week: number;
+  actions: WeeklyAction[];
+  reviews: WeekReview[];
+  /** Is a Claude credential configured on the server? */
+  aiReady: boolean;
+}
+
+/** What Claude drafts from the Discovery Quest. Anna edits before saving. */
+export interface ProfileDraft {
+  summary: string;
+  themes: string[];
+  areas: Array<{ area: LifeAreaId; vision: string; chapter: string }>;
+  suggestedGoals: Array<{ title: string; area: LifeAreaId; tier: GoalTier; why: string; scene: string }>;
+}
+
+/** The Discovery Quest: five sessions that build the Dream Life Profile. (Wheel of Life scores live on the profile.) */
+export const QUEST_STEPS = [
+  {
+    id: 'tuesday',
+    title: 'A perfect ordinary Tuesday',
+    emoji: '☀️',
+    intro: 'Five years from now. Not a holiday: an ordinary Tuesday in the life you actually want.',
+    prompts: [
+      { id: 'morning', q: 'You wake up. Where are you, who is there, what do you see? What do you do first?' },
+      { id: 'day', q: 'What does the middle of the day look like? What work are you doing, with whom, and how does it feel?' },
+      { id: 'evening', q: 'The evening: where, who with, what you eat, what you do before bed.' },
+      { id: 'feeling', q: 'Going to sleep that night, what do you feel? What makes it a good day?' },
+    ],
+  },
+  {
+    id: 'lives',
+    title: 'Three alternative lives',
+    emoji: '🔀',
+    intro: 'Sketch three different 5-year lives. Don’t judge them; just describe them.',
+    prompts: [
+      { id: 'current', q: 'Life 1: your current path keeps going. Where does it lead?' },
+      { id: 'vanished', q: 'Life 2: that path disappears overnight. What do you do instead?' },
+      { id: 'free', q: 'Life 3: money and other people’s opinions don’t matter at all. What do you do?' },
+      { id: 'pull', q: 'Which parts of these lives pull at you most, and why?' },
+    ],
+  },
+  {
+    id: 'envy',
+    title: 'Envy & energy audit',
+    emoji: '⚡',
+    intro: 'Envy is a compass. Energy is data.',
+    prompts: [
+      { id: 'envy', q: 'Who do you envy (people you know, creators, anyone)? What exactly about their life?' },
+      { id: 'energy', q: 'What gives you energy? When do you lose track of time?' },
+      { id: 'drain', q: 'What drains you, even if you’re good at it?' },
+    ],
+  },
+  {
+    id: 'birthday',
+    title: 'Your 80th birthday',
+    emoji: '🎂',
+    intro: 'Your 80th birthday party. Three people stand up to speak about you.',
+    prompts: [
+      { id: 'family', q: 'Someone from your family. What do you want them to say?' },
+      { id: 'friend', q: 'A close friend. What do you want them to say?' },
+      { id: 'work', q: 'Someone from your work or field. What do you want them to say?' },
+    ],
+  },
+] as const;
