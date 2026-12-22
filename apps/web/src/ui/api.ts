@@ -1,4 +1,4 @@
-import type { RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -64,3 +64,11 @@ export const saveReview = (sprintId: number, week: number, r: Partial<WeekReview
 export const getRadio = () => json<RadioSettings>('/radio');
 export const setRadioPlaylist = (link: string) =>
   json<RadioSettings>('/radio/playlist', { method: 'PUT', body: JSON.stringify({ link }) });
+
+// ---------------------------------------------------------------- Friends
+
+export const getFriends = () => json<Friend[]>('/friends');
+export const createFriend = (f: NewFriend) => json<Friend>('/friends', { method: 'POST', body: JSON.stringify(f) });
+export const updateFriend = (id: string, f: Partial<NewFriend>) =>
+  json<Friend>(`/friends/${id}`, { method: 'PUT', body: JSON.stringify(f) });
+export const deleteFriend = (id: string) => json<{ ok: true }>(`/friends/${id}`, { method: 'DELETE' });

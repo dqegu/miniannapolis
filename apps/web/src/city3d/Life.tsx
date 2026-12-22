@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { M, glowsAtNight } from './materials';
 import { BEACH, DOWNTOWN, ROADS, SIDEWALK, coastX, heightAt, mulberry32, roadPoint, type Road } from './layout';
 import { signTexture } from './textures';
+import type { HairStyle, PersonLook } from '@ma/shared';
 
 // ---------------------------------------------------------------- cars
 
@@ -152,101 +153,215 @@ const outfitMats = OUTFITS.map((o) => ({
   flares: o.flares,
 }));
 
+/** Anna's own look (outfit varies). */
+const ANNA = { skin, hair };
+
+type BodyMats = {
+  skin: THREE.Material; hair: THREE.Material; top: THREE.Material; bottom: THREE.Material; shoes: THREE.Material;
+  flares: boolean; style: HairStyle; glasses: boolean;
+};
+
+const lookCache = new Map<string, BodyMats>();
+function lookMats(look: PersonLook): BodyMats {
+  const key = JSON.stringify(look);
+  let m = lookCache.get(key);
+  if (!m) {
+    m = {
+      skin: mat(look.skin, { roughness: 0.5 }),
+      hair: mat(look.hair, { roughness: 0.35, metalness: 0.1 }),
+      top: mat(look.top),
+      bottom: mat(look.bottom, { roughness: 0.6 }),
+      shoes: mat(look.shoes, { roughness: 0.3 }),
+      flares: look.flares,
+      style: look.hairStyle,
+      glasses: look.glasses,
+    };
+    lookCache.set(key, m);
+  }
+  return m;
+}
+const frames = mat('#2b2d3a', { roughness: 0.3 });
+
+/** Hair, in head space (the head is a 0.34 sphere centred at y = 0.3). */
+function Hair({ style, material }: { style: HairStyle; material: THREE.Material }) {
+  const crown = (
+    <mesh position={[0, 0.37, -0.03]} material={material} castShadow>
+      <sphereGeometry args={[0.37, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+    </mesh>
+  );
+  const back = (
+    <mesh position={[0, 0.3, -0.12]} material={material}>
+      <sphereGeometry args={[0.36, 20, 14]} />
+    </mesh>
+  );
+  switch (style) {
+    case 'afro':
+      return (
+        <mesh position={[0, 0.42, -0.2]} material={material} castShadow>
+          <sphereGeometry args={[0.47, 20, 16]} />
+        </mesh>
+      );
+    case 'short':
+      return <>{crown}{back}</>;
+    case 'bun':
+      return (
+        <>
+          {crown}
+          {back}
+          <mesh position={[0, 0.72, -0.12]} material={material} castShadow>
+            <sphereGeometry args={[0.17, 14, 10]} />
+          </mesh>
+        </>
+      );
+    case 'bob':
+      return (
+        <>
+          {crown}
+          {back}
+          <mesh position={[0, 0.12, -0.12]} material={material}>
+            <boxGeometry args={[0.72, 0.3, 0.42]} />
+          </mesh>
+        </>
+      );
+    case 'braids':
+      return (
+        <>
+          {crown}
+          {back}
+          {[-0.24, -0.08, 0.08, 0.24].map((x) => (
+            <mesh key={x} position={[x, -0.2, -0.2]} material={material} castShadow>
+              <cylinderGeometry args={[0.045, 0.035, 0.9, 6]} />
+            </mesh>
+          ))}
+        </>
+      );
+    default: // long
+      return (
+        <>
+          {crown}
+          {back}
+          <mesh position={[0, -0.1, -0.2]} material={material} castShadow>
+            <boxGeometry args={[0.6, 0.85, 0.16]} />
+          </mesh>
+          {[-0.29, 0.29].map((x) => (
+            <mesh key={x} position={[x, 0, 0.02]} material={material}>
+              <boxGeometry args={[0.1, 0.65, 0.18]} />
+            </mesh>
+          ))}
+        </>
+      );
+  }
+}
+
 /**
- * Placeholder chibi mini Anna (≈ 1.8 m with the big head), to be replaced by a
- * proper rigged character model made from the character sheet.
+ * Placeholder chibi person (≈ 1.8 m with the big head): mini Anna by default,
+ * or anyone else with `look`. To be replaced by a proper rigged model.
  */
-function MiniAnna({ outfit, legL, legR }: { outfit: number; legL: React.Ref<THREE.Group>; legR: React.Ref<THREE.Group> }) {
-  const o = outfitMats[outfit % outfitMats.length];
+export function MiniAnna({
+  outfit = 0, look, legL, legR, armL, armR, head, hat, handL, handR,
+}: {
+  outfit?: number;
+  look?: PersonLook;
+  legL?: React.Ref<THREE.Group>;
+  legR?: React.Ref<THREE.Group>;
+  /** Arms pivot at the shoulder; the hand is at y = -0.44 in the arm's space. */
+  armL?: React.Ref<THREE.Group>;
+  armR?: React.Ref<THREE.Group>;
+  /** The head pivots at the neck (y = 1.15); head space has the face centre at y = 0.3. */
+  head?: React.Ref<THREE.Group>;
+  hat?: React.ReactNode;
+  handL?: React.ReactNode;
+  handR?: React.ReactNode;
+}) {
+  const m: BodyMats = look
+    ? lookMats(look)
+    : { ...ANNA, ...outfitMats[outfit % outfitMats.length], style: 'long', glasses: false };
   return (
     <group>
-      {[[-0.11, legL], [0.11, legR]].map(([x, ref], i) => (
-        <group key={i} ref={ref as React.Ref<THREE.Group>} position={[x as number, 0.62, 0]}>
-          {o.flares ? (
-            // Low-rise flared trousers
-            <mesh position={[0, -0.28, 0]} material={o.bottom}>
+      {([[-0.11, legL], [0.11, legR]] as const).map(([x, ref], i) => (
+        <group key={i} ref={ref} position={[x, 0.62, 0]}>
+          {m.flares ? (
+            <mesh position={[0, -0.28, 0]} material={m.bottom}>
               <cylinderGeometry args={[0.075, 0.12, 0.52, 8]} />
             </mesh>
           ) : (
-            <mesh position={[0, -0.28, 0]} material={skin}>
+            <mesh position={[0, -0.28, 0]} material={m.skin}>
               <cylinderGeometry args={[0.06, 0.055, 0.52, 8]} />
             </mesh>
           )}
           {/* Platform shoes */}
-          <mesh position={[0, -0.57, 0.04]} material={o.shoes}>
+          <mesh position={[0, -0.57, 0.04]} material={m.shoes}>
             <boxGeometry args={[0.15, 0.14, 0.26]} />
           </mesh>
         </group>
       ))}
       {/* Bottom: mini skirt or the hip part of the flares */}
-      {o.flares ? (
-        <mesh position={[0, 0.66, 0]} material={o.bottom}>
+      {m.flares ? (
+        <mesh position={[0, 0.66, 0]} material={m.bottom}>
           <cylinderGeometry args={[0.19, 0.22, 0.16, 12]} />
         </mesh>
       ) : (
-        <mesh position={[0, 0.66, 0]} material={o.bottom} castShadow>
+        <mesh position={[0, 0.66, 0]} material={m.bottom} castShadow>
           <cylinderGeometry args={[0.19, 0.3, 0.24, 12]} />
         </mesh>
       )}
       {/* Bare midriff + crop top */}
-      <mesh position={[0, 0.8, 0]} material={skin}>
+      <mesh position={[0, 0.8, 0]} material={m.skin}>
         <cylinderGeometry args={[0.16, 0.18, 0.12, 12]} />
       </mesh>
-      <mesh position={[0, 0.98, 0]} material={o.top} castShadow>
+      <mesh position={[0, 0.98, 0]} material={m.top} castShadow>
         <cylinderGeometry args={[0.2, 0.17, 0.26, 12]} />
       </mesh>
-      {/* Arms */}
-      {[-0.25, 0.25].map((x) => (
-        <mesh key={x} position={[x, 0.9, 0]} rotation={[0, 0, x > 0 ? 0.22 : -0.22]} material={skin}>
-          <cylinderGeometry args={[0.048, 0.045, 0.44, 6]} />
-        </mesh>
-      ))}
-      {/* Head */}
-      <mesh position={[0, 1.45, 0]} material={skin} castShadow>
-        <sphereGeometry args={[0.34, 24, 18]} />
-      </mesh>
-      {/* Long black hair: crown, curtain at the back, long length down past the shoulders */}
-      <mesh position={[0, 1.52, -0.03]} material={hair} castShadow>
-        <sphereGeometry args={[0.37, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-      </mesh>
-      <mesh position={[0, 1.45, -0.12]} material={hair}>
-        <sphereGeometry args={[0.36, 20, 14]} />
-      </mesh>
-      <mesh position={[0, 1.05, -0.2]} material={hair} castShadow>
-        <boxGeometry args={[0.6, 0.85, 0.16]} />
-      </mesh>
-      {[-0.29, 0.29].map((x) => (
-        <mesh key={x} position={[x, 1.15, 0.02]} material={hair}>
-          <boxGeometry args={[0.1, 0.65, 0.18]} />
-        </mesh>
-      ))}
-      {/* Big cartoon brown eyes */}
-      {[-0.115, 0.115].map((x) => (
-        <group key={x} position={[x, 1.46, 0.29]}>
-          <mesh material={eyeWhite} scale={[1, 1.25, 0.45]}>
-            <sphereGeometry args={[0.085, 14, 10]} />
+      {/* Arms, pivoting at the shoulders */}
+      {([[-0.22, armL, handL], [0.22, armR, handR]] as const).map(([x, ref, hand]) => (
+        <group key={x} ref={ref} position={[x, 1.1, 0]} rotation={[0, 0, x > 0 ? 0.22 : -0.22]}>
+          <mesh position={[0, -0.22, 0]} material={m.skin}>
+            <cylinderGeometry args={[0.048, 0.045, 0.44, 6]} />
           </mesh>
-          <mesh position={[0, -0.005, 0.03]} material={iris} scale={[1, 1.2, 0.4]}>
-            <sphereGeometry args={[0.06, 12, 10]} />
-          </mesh>
-          <mesh position={[0, -0.005, 0.05]} material={pupil} scale={[1, 1.2, 0.4]}>
-            <sphereGeometry args={[0.03, 10, 8]} />
-          </mesh>
-          <mesh position={[0.025, 0.03, 0.065]} material={M.white}>
-            <sphereGeometry args={[0.016, 8, 6]} />
-          </mesh>
+          {hand && <group position={[0, -0.44, 0]}>{hand}</group>}
         </group>
       ))}
-      {/* Glossy lips */}
-      <mesh position={[0, 1.3, 0.31]} material={lips} scale={[1.6, 0.8, 0.6]}>
-        <sphereGeometry args={[0.045, 12, 8]} />
-      </mesh>
-      {/* Gold hoop earrings */}
-      {[-0.33, 0.33].map((x) => (
-        <mesh key={x} position={[x, 1.33, 0.02]} rotation={[0, Math.PI / 2, 0]} material={hoop}>
-          <torusGeometry args={[0.06, 0.012, 6, 16]} />
+      {/* Head, pivoting at the neck */}
+      <group ref={head} position={[0, 1.15, 0]}>
+        <mesh position={[0, 0.3, 0]} material={m.skin} castShadow>
+          <sphereGeometry args={[0.34, 24, 18]} />
         </mesh>
-      ))}
+        <Hair style={m.style} material={m.hair} />
+        {/* Big cartoon brown eyes */}
+        {[-0.115, 0.115].map((x) => (
+          <group key={x} position={[x, 0.31, 0.29]}>
+            <mesh material={eyeWhite} scale={[1, 1.25, 0.45]}>
+              <sphereGeometry args={[0.085, 14, 10]} />
+            </mesh>
+            <mesh position={[0, -0.005, 0.03]} material={iris} scale={[1, 1.2, 0.4]}>
+              <sphereGeometry args={[0.06, 12, 10]} />
+            </mesh>
+            <mesh position={[0, -0.005, 0.05]} material={pupil} scale={[1, 1.2, 0.4]}>
+              <sphereGeometry args={[0.03, 10, 8]} />
+            </mesh>
+            <mesh position={[0.025, 0.03, 0.065]} material={M.white}>
+              <sphereGeometry args={[0.016, 8, 6]} />
+            </mesh>
+          </group>
+        ))}
+        {m.glasses &&
+          [-0.115, 0.115].map((x) => (
+            <mesh key={x} position={[x, 0.31, 0.34]} material={frames}>
+              <torusGeometry args={[0.1, 0.014, 6, 18]} />
+            </mesh>
+          ))}
+        {/* Glossy lips */}
+        <mesh position={[0, 0.15, 0.31]} material={lips} scale={[1.6, 0.8, 0.6]}>
+          <sphereGeometry args={[0.045, 12, 8]} />
+        </mesh>
+        {/* Gold hoop earrings */}
+        {[-0.33, 0.33].map((x) => (
+          <mesh key={x} position={[x, 0.18, 0.02]} rotation={[0, Math.PI / 2, 0]} material={hoop}>
+            <torusGeometry args={[0.06, 0.012, 6, 16]} />
+          </mesh>
+        ))}
+        {hat}
+      </group>
     </group>
   );
 }

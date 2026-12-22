@@ -398,3 +398,57 @@ export interface RadioPlaylist {
 export interface RadioSettings {
   playlist: RadioPlaylist | null;
 }
+
+// ---------------------------------------------------------------- Friends and the city cast
+
+export type HairStyle = 'long' | 'bob' | 'bun' | 'afro' | 'braids' | 'short';
+
+/** How a little person in the city looks. */
+export interface PersonLook {
+  skin: string;
+  hair: string;
+  hairStyle: HairStyle;
+  top: string;
+  bottom: string;
+  /** Flared trousers instead of a mini skirt. */
+  flares: boolean;
+  shoes: string;
+  glasses: boolean;
+}
+
+/** What a character is animated doing. */
+export type CastPose =
+  | 'reading' | 'gardening' | 'dancing' | 'writing' | 'waving' | 'cooking'
+  | 'exercising' | 'phone' | 'presenting' | 'wishing' | 'painting' | 'chatting';
+
+export const CAST_POSES: Array<{ id: CastPose; label: string }> = [
+  { id: 'waving', label: '👋 Waving hello' },
+  { id: 'chatting', label: '💬 Chatting' },
+  { id: 'reading', label: '📖 Reading' },
+  { id: 'writing', label: '📝 Writing or studying' },
+  { id: 'phone', label: '📱 On the phone' },
+  { id: 'dancing', label: '💃 Dancing' },
+  { id: 'exercising', label: '🏃‍♀️ Working out' },
+  { id: 'cooking', label: '🍳 Cooking' },
+  { id: 'gardening', label: '🌷 Gardening' },
+  { id: 'painting', label: '🎨 Painting' },
+  { id: 'presenting', label: '🎤 Presenting' },
+  { id: 'wishing', label: '🪙 Making a wish' },
+];
+
+export interface Friend {
+  id: string;
+  name: string;
+  look: PersonLook;
+  /** Where in MiniAnnapolis they hang out. */
+  place: BuildingId;
+  pose: CastPose;
+  /** What they do, in your words: "studying medicine", "my gym buddy". */
+  doing: string;
+  createdAt: string;
+}
+
+export type NewFriend = Omit<Friend, 'id' | 'createdAt'>;
+
+export const SKIN_TONES = ['#f6d7c3', '#eac09f', '#d6a07a', '#b87a52', '#8a5636', '#6b3f26', '#4a2a19'];
+export const HAIR_COLOURS = ['#120d0c', '#3b2417', '#6a4126', '#b5793f', '#e8c47a', '#c0392b', '#ff7eb6', '#9b5cff'];

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILDINGS, type BuildingId } from '@ma/shared';
-import { City3D, spinCity } from './city3d/City3D';
+import { City3D, spinCity, tiltCity } from './city3d/City3D';
 import type { Bubble } from './city3d/Landmark';
 import { BuildingPanel } from './ui/BuildingPanel';
 import { Logo } from './ui/Logo';
 import { PocketMA } from './ui/PocketMA';
 import { RadioDock, RadioProvider } from './ui/Radio';
+import { FriendsPanel } from './ui/Friends';
+import type { Actor } from './city3d/Cast';
 import { fetchNotifications, markSeen } from './ui/api';
 
 const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
@@ -17,24 +19,32 @@ export function App() {
     const id = new URLSearchParams(location.search).get('open');
     return id && id in BUILDINGS ? (id as BuildingId) : null;
   });
+  const [friends, setFriends] = useState(() => new URLSearchParams(location.search).get('open') === 'friends');
 
   return (
     <RadioProvider>
       {view === 'city' ? (
-        <CityView onOpen={setOpen} onPocket={() => setView('pocket')} />
+        <CityView onOpen={setOpen} onPocket={() => setView('pocket')} onFriends={() => setFriends(true)} />
       ) : (
         <PocketMA onOpen={setOpen} onShowCity={() => setView('city')} />
       )}
       <RadioDock />
       {open && <BuildingPanel id={open} onClose={() => setOpen(null)} />}
+      {friends && <FriendsPanel onClose={() => setFriends(false)} />}
     </RadioProvider>
   );
 }
 
-function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPocket: () => void }) {
+function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) => void; onPocket: () => void; onFriends: () => void }) {
   const [clock, setClock] = useState(() => new Date());
   const [banners, setBanners] = useState<string[]>([]);
   const [bubbles, setBubbles] = useState<Partial<Record<BuildingId, Bubble>>>({});
+  const [touring, setTouring] = useState<Actor | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setTouring((e as CustomEvent<Actor | null>).detail);
+    window.addEventListener('ma-tour', on);
+    return () => window.removeEventListener('ma-tour', on);
+  }, []);
   const hourOverride = useMemo(() => {
     const h = new URLSearchParams(location.search).get('hour');
     return h !== null ? Number(h) : undefined;
@@ -97,6 +107,9 @@ function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPo
           <div className="hud-level" title="Levels arrive in Phase 3">
             ★ Lv 1
           </div>
+          <button className="hud-btn hud-btn-friends" onClick={onFriends}>
+            👯‍♀️ Friends
+          </button>
           <button className="hud-btn" onClick={onPocket}>
             📱 Pocket
           </button>
@@ -119,8 +132,35 @@ function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPo
           </button>
         ))}
       </div>
+      {touring && (
+        <button key={touring.key} className="tour-caption" onClick={() => (touring.friend ? onFriends() : onOpen(touring.building))}>
+          <span className="tour-cam">🎬</span>
+          <span>
+            <strong>{touring.name}</strong> {touring.friend ? `· ${touring.doing}` : touring.doing}
+          </span>
+          <small>{touring.friend ? 'Your friend · tap to see friends' : `Tap to visit the ${BUILDINGS[touring.building].name}`}</small>
+        </button>
+      )}
+      <div className="hud-spin hud-tilt" aria-label="Tilt the view">
+        {([-1, 1] as const).map((d) => (
+          <button
+            key={d}
+            className="hud-spin-btn"
+            aria-label={d < 0 ? 'Tilt towards a top-down view' : 'Tilt towards street level'}
+            title={d < 0 ? 'Look down from above (W / ↑)' : 'Tilt down to street level (S / ↓)'}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              tiltCity(d);
+            }}
+            onPointerUp={() => tiltCity(0)}
+            onPointerCancel={() => tiltCity(0)}
+          >
+            {d < 0 ? '⤒' : '⤓'}
+          </button>
+        ))}
+      </div>
       <div className="hud-hint">
-        ✦ Drag to move · shift-drag, Q/E or swipe sideways to rotate · scroll or pinch to zoom · tap a building ✦
+        ✦ Drag to move · Q/E or swipe sideways to rotate · W/S or shift-drag to tilt · scroll or pinch to zoom · tap a building ✦
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import { BUILDINGS, CURRENT_PHASE, type BuildingId } from '@ma/shared';
 import { Clouds, DayNight, Mountains } from './Backdrop';
 import { Buildings, Forest, Houses, Palms } from './Fill';
 import { BannerPlane, Traffic, Walkers } from './Life';
+import { Cast, castActors, type Actor } from './Cast';
 import { Landmark, type Bubble } from './Landmark';
 import { FerrisWheel, TownPlaza } from './landmarks';
 import { AIRPORT_PLACEMENT, DOWNTOWN, DREAM, LANDMARK_SCALE, PIER, PLACEMENTS, TOWN_PLAZA, WORLD } from './layout';
@@ -94,6 +95,7 @@ export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubb
         ))}
         <Traffic count={lite ? 40 : 80} />
         <Walkers count={lite ? 40 : 80} />
+        <Cast />
         <BannerPlane text={banner} onDone={onBannerDone} />
         <Clouds />
         <Mountains />
@@ -121,6 +123,21 @@ const START_TARGET = new THREE.Vector3(...vecParam('look', [-230, 0, -110]));
 
 /** Hold-to-spin from the HUD buttons: dispatch `ma-spin` with detail -1, 0 or 1. */
 export const spinCity = (dir: -1 | 0 | 1) => window.dispatchEvent(new CustomEvent('ma-spin', { detail: dir }));
+/** Hold-to-tilt: -1 towards a top-down view, 1 towards street level, 0 stop. */
+export const tiltCity = (dir: -1 | 0 | 1) => window.dispatchEvent(new CustomEvent('ma-tilt', { detail: dir }));
+
+/** The idle tour: after this long without input, the camera visits the cast. `?idle=<seconds>` overrides. */
+const IDLE_MS = (Number(new URLSearchParams(location.search).get('idle')) || 60) * 1000;
+const DWELL_S = 11;
+/** Tour captions: listen for `ma-tour` (detail: the actor, or null when the tour stops). */
+const announce = (a: Actor | null) => window.dispatchEvent(new CustomEvent('ma-tour', { detail: a }));
+
+/** Fly the camera to someone in the cast (by actor key). */
+export const visitActor = (key: string) => window.dispatchEvent(new CustomEvent('ma-visit', { detail: key }));
+
+/** Tilt range: straight down (map view) to just above street level. */
+const MIN_POLAR = 0.001;
+const MAX_POLAR = 1.48;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -130,12 +147,25 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
   const goal = useRef<{ target: THREE.Vector3; pos: THREE.Vector3 } | null>(null);
   const spin = useRef(0); // -1 left, 0 still, 1 right (buttons / keys)
   const swipe = useRef(0); // pending rotation from trackpad swipes, radians
+  const tilt = useRef(0); // -1 towards top-down, 0 still, 1 towards street level
+  const lastInput = useRef(performance.now());
+  const tour = useRef<{ i: number; since: number } | null>(null);
+  const tourNext = useRef(Math.floor(Math.random() * 10));
 
   const orbit = (angle: number) => {
     const c = controls.current;
     if (!c) return;
     const offset = camera.position.clone().sub(c.target).applyAxisAngle(UP, angle);
     camera.position.copy(c.target).add(offset);
+    goal.current = null;
+  };
+
+  const pitch = (angle: number) => {
+    const c = controls.current;
+    if (!c) return;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
+    s.phi = THREE.MathUtils.clamp(s.phi + angle, MIN_POLAR, MAX_POLAR);
+    camera.position.copy(c.target).add(new THREE.Vector3().setFromSpherical(s));
     goal.current = null;
   };
 
@@ -162,26 +192,62 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
     // Q / E (or the arrow keys) spin the city.
     const keyDir = (e: KeyboardEvent) =>
       e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft' ? -1 : e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight' ? 1 : 0;
+    // W / S (or up / down arrows) tilt between a top-down map and street level.
+    const tiltDir = (e: KeyboardEvent) =>
+      e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp' ? -1 : e.key === 's' || e.key === 'S' || e.key === 'ArrowDown' ? 1 : 0;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, .panel-backdrop')) return;
       const d = keyDir(e);
       if (d) spin.current = d;
+      const t = tiltDir(e);
+      if (t) {
+        e.preventDefault();
+        tilt.current = t;
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (keyDir(e) === spin.current) spin.current = 0;
+      if (tiltDir(e) === tilt.current) tilt.current = 0;
     };
     const onSpin = (e: Event) => (spin.current = (e as CustomEvent<number>).detail);
+    // `ma-visit` (detail: actor key) flies in close to someone in the cast.
+    const onVisit = (e: Event) => {
+      const a = castActors().find((x) => x.key === (e as CustomEvent<string>).detail);
+      if (!a) return;
+      const ang = a.facing + 0.35;
+      goal.current = {
+        target: new THREE.Vector3(a.x, a.y + 2.8, a.z),
+        pos: new THREE.Vector3(a.x + Math.sin(ang) * 16, a.y + 8, a.z + Math.cos(ang) * 16),
+      };
+    };
+    window.addEventListener('ma-visit', onVisit);
+    const onTilt = (e: Event) => (tilt.current = (e as CustomEvent<number>).detail);
     const el = gl.domElement.parentElement ?? gl.domElement;
+    // Any input at all wakes the city up and ends the tour.
+    const wake = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.('.tour-caption')) return; // tapping the caption visits, handled there
+      lastInput.current = performance.now();
+      if (tour.current) {
+        tour.current = null;
+        announce(null);
+      }
+    };
+    const wakeEvents = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
+    for (const ev of wakeEvents) window.addEventListener(ev, wake, { capture: true, passive: true });
     el.addEventListener('wheel', onWheel, { capture: true, passive: false });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('ma-spin', onSpin);
+    window.addEventListener('ma-tilt', onTilt);
     return () => {
       c?.removeEventListener('start', cancel);
       el.removeEventListener('wheel', onWheel, { capture: true });
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('ma-spin', onSpin);
+      window.removeEventListener('ma-tilt', onTilt);
+      window.removeEventListener('ma-visit', onVisit);
+      for (const ev of wakeEvents) window.removeEventListener(ev, wake, { capture: true });
     };
   }, [camera, gl, flyToRef]);
 
@@ -189,10 +255,42 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
     const c = controls.current;
     if (!c) return;
     if (spin.current) orbit(spin.current * dt * 0.9);
+    if (tilt.current) pitch(tilt.current * dt * 0.7);
     if (Math.abs(swipe.current) > 0.0005) {
       const step = swipe.current * Math.min(1, dt * 12);
       swipe.current -= step;
       orbit(step);
+    }
+    // Idle tour: glide from one mini Anna (or friend) to the next.
+    const now = performance.now();
+    const cast = castActors();
+    if (!tour.current && cast.length && now - lastInput.current > IDLE_MS && !document.querySelector('.panel-backdrop')) {
+      tour.current = { i: tourNext.current % cast.length, since: now };
+      goal.current = null;
+      announce(cast[tour.current.i]);
+    }
+    if (tour.current && document.querySelector('.panel-backdrop')) {
+      tour.current = null;
+      lastInput.current = now;
+      announce(null);
+    }
+    if (tour.current && cast.length) {
+      let el = (now - tour.current.since) / 1000;
+      if (el > DWELL_S) {
+        tour.current = { i: (tour.current.i + 1) % cast.length, since: now };
+        tourNext.current = tour.current.i + 1;
+        el = 0;
+        announce(cast[tour.current.i]);
+      }
+      const a = cast[tour.current.i % cast.length];
+      const ang = a.facing + 0.35 + Math.sin(el * 0.28) * 0.45;
+      const tgt = new THREE.Vector3(a.x, a.y + 2.8, a.z);
+      const pos = new THREE.Vector3(a.x + Math.sin(ang) * 15, a.y + 7, a.z + Math.cos(ang) * 15);
+      // Fly high between stops so the camera never cuts through buildings.
+      pos.y += Math.min(220, c.target.distanceTo(tgt) * 0.7);
+      const k = 1 - Math.pow(0.3, dt);
+      c.target.lerp(tgt, k);
+      camera.position.lerp(pos, k);
     }
     if (goal.current) {
       const k = 1 - Math.pow(0.02, dt);
@@ -219,10 +317,10 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
       target={START_TARGET}
       enableDamping
       dampingFactor={0.08}
-      minDistance={35}
+      minDistance={12}
       maxDistance={1500}
-      maxPolarAngle={1.35}
-      minPolarAngle={0.12}
+      maxPolarAngle={MAX_POLAR}
+      minPolarAngle={MIN_POLAR}
       screenSpacePanning={false}
       zoomSpeed={1}
       panSpeed={1.4}

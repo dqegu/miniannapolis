@@ -506,3 +506,48 @@ textarea.th-iam-text { border-color: transparent; background: linear-gradient(10
 .radio-tr-film { flex: none; font-size: 12.5px; font-weight: 800; font-style: italic; color: var(--violet); text-align: right; max-width: 45%; }
 .radio-tr-film small { font-style: normal; opacity: 0.6; }
 .radio-tr-eq { color: var(--hot); font-weight: 900; }
+/* Tilt buttons sit above the rotate buttons. */
+.hud-tilt { bottom: 82px; }
+.hud-tilt .hud-spin-btn { background: linear-gradient(180deg, #ffb3dd, var(--hot)); box-shadow: 0 0 0 3px var(--hot), 0 8px 22px rgba(255, 61, 154, 0.45); }
+
+/* ---------- Idle tour caption ---------- */
+.tour-caption {
+  position: absolute; top: 78px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: min(560px, 90vw);
+  display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left;
+  padding: 10px 18px; border-radius: 22px; border: 2.5px solid #fff; color: var(--ink);
+  background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 2.5px var(--hot), 0 10px 26px rgba(255, 61, 154, 0.3); animation: pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.tour-cam { grid-row: span 2; font-size: 26px; }
+.tour-caption span { font-size: 16px; font-weight: 700; }
+.tour-caption strong { font-style: italic; color: var(--hot); }
+.tour-caption small { font-size: 11.5px; font-weight: 800; opacity: 0.6; }
+.hud-btn-friends { background: linear-gradient(180deg, #c9a6ff, var(--violet)) !important; box-shadow: 0 0 0 3px var(--violet), 0 8px 22px rgba(155, 92, 255, 0.45) !important; }
+
+/* ---------- Friends ---------- */
+.fr-avatar { flex: none; display: block; }
+.fr-list { display: flex; flex-direction: column; gap: 8px; }
+.fr-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 2.5px var(--blush), 0 6px 16px rgba(255, 61, 154, 0.1); }
+.fr-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.fr-card-text strong { font-size: 17px; font-style: italic; }
+.fr-card-text span { font-size: 13.5px; }
+.fr-card-text small { font-size: 12px; opacity: 0.65; }
+.fr-card-actions { display: flex; flex-direction: column; align-items: flex-end; }
+.fr-editor { display: flex; flex-direction: column; gap: 12px; background: #fff; border-radius: 22px; padding: 14px; box-shadow: 0 0 0 2.5px var(--blush); }
+.fr-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 900; color: var(--violet); }
+.fr-editor-top { display: flex; gap: 14px; align-items: center; }
+.fr-editor-top .fr-avatar { background: linear-gradient(160deg, #ffe3f3, #f3e9ff); border-radius: 20px; padding: 4px; }
+.fr-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.fr-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fr-look { display: grid; grid-template-columns: 70px 1fr; gap: 10px 8px; align-items: start; font-size: 13px; font-weight: 900; }
+.fr-look > span { padding-top: 5px; }
+.fr-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fr-swatches button { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(59, 20, 96, 0.2); padding: 0; }
+.fr-swatches button.is-on { box-shadow: 0 0 0 3px var(--hot); transform: scale(1.12); }
+.fr-custom { position: relative; width: 26px; height: 26px; display: grid !important; place-items: center; font-size: 15px; cursor: pointer; }
+.fr-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.fr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.fr-chips button { border: 2px solid var(--pink); background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 800; }
+.fr-chips button.is-on { background: linear-gradient(180deg, #ff9fd2, var(--hot)); color: #fff; border-color: var(--hot); }
+.fr-actions { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .fr-row2 { grid-template-columns: 1fr; } .tour-caption { top: 70px; } }

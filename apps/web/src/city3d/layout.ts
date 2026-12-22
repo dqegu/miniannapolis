@@ -304,10 +304,14 @@ function placeOnRoad(road: Road, near: [number, number], radius: number): Omit<P
   return { x, z, rot: Math.atan2(px - x, pz - z), r: radius };
 }
 
+/** Landmarks that turn their back to the road and face into the city. */
+const FACE_INWARD = new Set<BuildingId>(['radio']);
+
 export const PLACEMENTS: Placement[] = LANDMARK_SPECS.map((s) => {
   const r = (FOOTPRINT[s.id] ?? 13) * LANDMARK_SCALE;
   const extra = s.id === 'town-hall' ? 28 : 0; // room for the plaza in front
   const p = placeOnRoad(roadById(s.road), s.near, r + extra);
+  if (FACE_INWARD.has(s.id)) p.rot += Math.PI;
   return { id: s.id, y: 0, ...p, r: r + extra * 0.6 };
 });
 

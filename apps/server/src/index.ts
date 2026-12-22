@@ -2,7 +2,7 @@ import './env.ts';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import type { DayPlan, MANotification, NewCalendarEvent } from '@ma/shared';
+import type { DayPlan, MANotification, NewCalendarEvent, NewFriend } from '@ma/shared';
 import { db } from './db.ts';
 import { createICloudEvent, deleteICloudEvent, icloudConfigured } from './calendar/icloud.ts';
 import { getCalendar, startCalendarSync, syncCalendars } from './calendar/sync.ts';
@@ -11,6 +11,7 @@ import * as th from './townhall.ts';
 import { draftProfile, questIsEmpty } from './quest.ts';
 import { aiErrorMessage } from './ai.ts';
 import { getRadio, setRadioPlaylist } from './radio.ts';
+import { createFriend, deleteFriend, listFriends, updateFriend } from './friends.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -109,6 +110,31 @@ app.put('/api/radio/playlist', async (c) => {
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
+});
+
+// ---------------------------------------------------------------- Friends
+
+const friendRoute = (fn: () => unknown) => {
+  try {
+    return { ok: true as const, body: fn() };
+  } catch (e) {
+    return { ok: false as const, body: { error: e instanceof Error ? e.message : String(e) } };
+  }
+};
+app.get('/api/friends', (c) => c.json(listFriends()));
+app.post('/api/friends', async (c) => {
+  const input = (await c.req.json()) as Partial<NewFriend>;
+  const r = friendRoute(() => createFriend(input));
+  return c.json(r.body, r.ok ? 200 : 400);
+});
+app.put('/api/friends/:id', async (c) => {
+  const input = (await c.req.json()) as Partial<NewFriend>;
+  const r = friendRoute(() => updateFriend(c.req.param('id'), input));
+  return c.json(r.body, r.ok ? 200 : 400);
+});
+app.delete('/api/friends/:id', (c) => {
+  deleteFriend(c.req.param('id'));
+  return c.json({ ok: true });
 });
 
 app.get('/api/townhall', (c) => c.json(th.townHallState()));
