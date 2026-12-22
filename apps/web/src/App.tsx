@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import type { BuildingId } from '@ma/shared';
-import { CityScene } from './city/CityScene';
+import { useEffect, useMemo, useState } from 'react';
+import { BUILDINGS, type BuildingId } from '@ma/shared';
+import { City3D } from './city3d/City3D';
+import type { Bubble } from './city3d/Landmark';
 import { BuildingPanel } from './ui/BuildingPanel';
+import { Logo } from './ui/Logo';
 import { PocketMA } from './ui/PocketMA';
 import { fetchNotifications, markSeen } from './ui/api';
 
@@ -9,7 +11,11 @@ const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
 
 export function App() {
   const [view, setView] = useState<'city' | 'pocket'>(isPhone() ? 'pocket' : 'city');
-  const [open, setOpen] = useState<BuildingId | null>(null);
+  // `?open=<building-id>` opens a building straight away (deep links from notifications).
+  const [open, setOpen] = useState<BuildingId | null>(() => {
+    const id = new URLSearchParams(location.search).get('open');
+    return id && id in BUILDINGS ? (id as BuildingId) : null;
+  });
 
   return (
     <>
@@ -24,33 +30,37 @@ export function App() {
 }
 
 function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPocket: () => void }) {
-  const host = useRef<HTMLDivElement>(null);
   const [clock, setClock] = useState(() => new Date());
+  const [banners, setBanners] = useState<string[]>([]);
+  const [bubbles, setBubbles] = useState<Partial<Record<BuildingId, Bubble>>>({});
+  const hourOverride = useMemo(() => {
+    const h = new URLSearchParams(location.search).get('hour');
+    return h !== null ? Number(h) : undefined;
+  }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const hourParam = params.get('hour');
-    const scene = new CityScene({
-      onBuildingTap: onOpen,
-      hourOverride: hourParam !== null ? Number(hourParam) : undefined,
-    });
     let alive = true;
-    scene.mount(host.current!).then(async () => {
+    const h = new Date().getHours();
+    setBanners([h < 12 ? 'Good morning, Anna! ☀️' : h < 18 ? 'Good afternoon, Anna! 💖' : 'Good evening, Anna! 🌙']);
+    fetchNotifications().then((list) => {
       if (!alive) return;
-      const h = new Date().getHours();
-      scene.flyBanner(h < 12 ? 'Good morning, Anna! ☀️' : h < 18 ? 'Good afternoon, Anna! 💖' : 'Good evening, Anna! 🌙');
-      for (const n of await fetchNotifications()) {
-        if (!alive) return;
+      for (const n of list) {
         if (n.kind === 'plane') {
-          scene.flyBanner(n.text);
+          setBanners((b) => [...b, n.text]);
           markSeen(n.id);
         } else if (n.kind === 'bubble' && n.buildingId) {
           const id = n.buildingId;
-          scene.showBubble(id, n.text, () => {
-            scene.hideBubble(id);
-            markSeen(n.id);
-            onOpen(id);
-          });
+          setBubbles((prev) => ({
+            ...prev,
+            [id]: {
+              text: n.text,
+              onTap: () => {
+                setBubbles(({ [id]: _gone, ...rest }) => rest);
+                markSeen(n.id);
+                onOpen(id);
+              },
+            },
+          }));
         }
       }
     });
@@ -58,16 +68,24 @@ function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPo
     return () => {
       alive = false;
       clearInterval(t);
-      scene.destroy();
     };
   }, [onOpen]);
 
   return (
     <div className="city">
-      <div ref={host} className="city-canvas" />
+      <div className="city-canvas">
+        <City3D
+          onBuildingTap={onOpen}
+          hourOverride={hourOverride}
+          banner={banners[0] ?? null}
+          onBannerDone={() => setBanners((b) => b.slice(1))}
+          bubbles={bubbles}
+          lite={isPhone() || new URLSearchParams(location.search).get('quality') === 'low'}
+        />
+      </div>
       <header className="hud">
         <div className="hud-logo">
-          Mini<span>Annapolis</span>
+          <Logo />
         </div>
         <div className="hud-clock">
           {clock.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ·{' '}
@@ -75,14 +93,14 @@ function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPo
         </div>
         <div className="hud-right">
           <div className="hud-level" title="Levels arrive in Phase 3">
-            ⭐ Lv 1
+            ★ Lv 1
           </div>
           <button className="hud-btn" onClick={onPocket}>
             📱 Pocket
           </button>
         </div>
       </header>
-      <div className="hud-hint">Drag to explore · scroll or pinch to zoom · tap a building</div>
+      <div className="hud-hint">✦ Drag to move · right-drag or two fingers to rotate · scroll or pinch to zoom · tap a building ✦</div>
     </div>
   );
 }

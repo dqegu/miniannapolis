@@ -1,5 +1,6 @@
 import { BUILDINGS, type BuildingId } from '@ma/shared';
 import { PERSONAS } from './personas';
+import { Logo } from './Logo';
 
 /** Phone layout: only the buildings Anna uses on the go. */
 export function PocketMA({ onOpen, onShowCity }: { onOpen: (id: BuildingId) => void; onShowCity: () => void }) {
@@ -12,6 +13,7 @@ export function PocketMA({ onOpen, onShowCity }: { onOpen: (id: BuildingId) => v
   return (
     <div className="pocket">
       <header className="pocket-header">
+        <Logo size={30} />
         <div className="pocket-date">
           {now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </div>

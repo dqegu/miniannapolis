@@ -13,27 +13,31 @@ export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => 
         <button className="panel-close" onClick={onClose} aria-label="Close">
           ✕
         </button>
-        <div className="panel-emoji">{b.emoji}</div>
-        <h2>{b.name}</h2>
-        <p className="panel-tagline">{b.tagline}</p>
-        <span className={`chip ${b.phase === 1 ? 'chip-next' : ''}`}>{status}</span>
-
-        <div className="speech">
-          <div className="speech-avatar" aria-hidden>
-            👩🏻
-          </div>
-          <div>
-            <div className="speech-name">{p.role}</div>
-            <div className="speech-text">“{p.greeting}”</div>
-          </div>
+        <div className="panel-title">
+          <div className="panel-emoji">{b.emoji}</div>
+          <h2>{b.name}</h2>
         </div>
+        <div className="panel-body">
+          <p className="panel-tagline">{b.tagline}</p>
+          <span className={`chip ${b.phase === 1 ? 'chip-next' : ''}`}>{status}</span>
 
-        <h3>Coming to this building</h3>
-        <ul className="coming">
-          {p.coming.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
+          <div className="speech">
+            <div className="speech-avatar" aria-hidden>
+              👩🏾
+            </div>
+            <div>
+              <div className="speech-name">{p.role}</div>
+              <div className="speech-text">“{p.greeting}”</div>
+            </div>
+          </div>
+
+          <h3>Coming to this building</h3>
+          <ul className="coming">
+            {p.coming.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
       </aside>
     </div>
   );
