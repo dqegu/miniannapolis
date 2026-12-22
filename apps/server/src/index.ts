@@ -10,6 +10,7 @@ import { getPlan, planStats, savePlan } from './plans.ts';
 import * as th from './townhall.ts';
 import { draftProfile, questIsEmpty } from './quest.ts';
 import { aiErrorMessage } from './ai.ts';
+import { getRadio, setRadioPlaylist } from './radio.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -97,6 +98,18 @@ app.put('/api/plans/:date', async (c) => {
 
 const id = (v: string) => Number(v) || 0;
 const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : 'Failed' });
+
+// ---------------------------------------------------------------- Radio Station
+
+app.get('/api/radio', (c) => c.json(getRadio()));
+app.put('/api/radio/playlist', async (c) => {
+  const { link } = (await c.req.json()) as { link?: string };
+  try {
+    return c.json(await setRadioPlaylist(String(link ?? '')));
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+  }
+});
 
 app.get('/api/townhall', (c) => c.json(th.townHallState()));
 app.put('/api/townhall/profile', async (c) => c.json(th.saveProfile(await c.req.json())));

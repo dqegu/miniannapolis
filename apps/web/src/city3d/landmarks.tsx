@@ -857,6 +857,87 @@ function ParkedPlane({ position }: { position: [number, number, number] }) {
   );
 }
 
+
+/** MA FM: a giant Y2K boombox with a broadcast mast. */
+const RadioStation: FC = () => {
+  const notes = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    const g = notes.current;
+    if (!g) return;
+    g.children.forEach((n, i) => {
+      const t = (clock.elapsedTime * 0.35 + i / g.children.length) % 1;
+      n.position.y = 20 + t * 14;
+      n.position.x = (i % 2 ? 1 : -1) * (6 + Math.sin(t * 6 + i) * 2);
+      n.scale.setScalar(Math.sin(t * Math.PI) * 1.1 + 0.01);
+    });
+  });
+  return (
+    <group>
+      {/* Plinth and body */}
+      <Box args={[26, 1.2, 14]} position={[0, 0.6, 0]} material={M.white} />
+      <Box args={[24, 14, 11]} position={[0, 8.2, 0]} material={M.pink} />
+      <Box args={[24.4, 1.4, 11.4]} position={[0, 15.4, 0]} material={M.hotPink} />
+      {/* Speakers */}
+      {[-7.2, 7.2].map((x) => (
+        <group key={x} position={[x, 8, 5.55]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} material={M.white}>
+            <cylinderGeometry args={[4.6, 4.6, 0.4, 32]} />
+          </mesh>
+          <mesh position={[0, 0, 0.25]} rotation={[Math.PI / 2, 0, 0]} material={M.dark}>
+            <cylinderGeometry args={[4, 4, 0.3, 32]} />
+          </mesh>
+          <mesh position={[0, 0, 0.45]} rotation={[Math.PI / 2, 0, 0]} material={M.lilac}>
+            <cylinderGeometry args={[1.5, 1.5, 0.4, 24]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Cassette deck with the door */}
+      <Box args={[6.4, 5, 0.4]} position={[0, 10, 5.6]} material={M.glassDark} />
+      {[-1.4, 1.4].map((x) => (
+        <mesh key={x} position={[x, 10, 5.85]} rotation={[Math.PI / 2, 0, 0]} material={M.white}>
+          <torusGeometry args={[0.8, 0.22, 8, 20]} />
+        </mesh>
+      ))}
+      <Box args={[4, 5, 0.4]} position={[0, 3.2, 5.6]} material={M.dark} />
+      {[-2.4, -0.8, 0.8, 2.4].map((x) => (
+        <Box key={x} args={[1.1, 0.6, 0.5]} position={[x, 6.6, 5.6]} material={M.lemon} />
+      ))}
+      <Sign text="MA FM" position={[0, 13.85, 5.75]} w={11} h={2.2} fg="#ff3d8b" neon />
+      {/* Handle */}
+      <mesh position={[0, 16, 0]} material={M.metal}>
+        <torusGeometry args={[7, 0.5, 10, 32, Math.PI]} />
+      </mesh>
+      {/* Broadcast mast */}
+      <group position={[8, 16, -2]}>
+        <mesh position={[0, 11, 0]} material={M.white} castShadow>
+          <cylinderGeometry args={[0.25, 0.9, 22, 4]} />
+        </mesh>
+        {[5, 10, 15].map((y) => (
+          <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} material={M.hotPink}>
+            <torusGeometry args={[1.6 - y * 0.05, 0.12, 6, 20]} />
+          </mesh>
+        ))}
+        <mesh position={[0, 22.4, 0]} material={M.redBlink}>
+          <sphereGeometry args={[0.55, 10, 10]} />
+        </mesh>
+      </group>
+      {/* Floating music notes */}
+      <group ref={notes} position={[0, 0, 2]}>
+        {[0, 1, 2, 3].map((i) => (
+          <group key={i}>
+            <mesh material={i % 2 ? M.hotPink : M.lilac}>
+              <sphereGeometry args={[0.7, 10, 8]} />
+            </mesh>
+            <mesh position={[0.6, 1.4, 0]} material={i % 2 ? M.hotPink : M.lilac}>
+              <boxGeometry args={[0.2, 2.8, 0.2]} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    </group>
+  );
+};
+
 // ---------------------------------------------------------------- registry
 
 export const LANDMARK_MODELS: Record<BuildingId, { C: FC; labelY: number }> = {
@@ -864,6 +945,7 @@ export const LANDMARK_MODELS: Record<BuildingId, { C: FC; labelY: number }> = {
   hq: { C: HQ, labelY: 138 },
   'town-hall': { C: TownHall, labelY: 34 },
   'news-studio': { C: NewsStudio, labelY: 58 },
+  radio: { C: RadioStation, labelY: 42 },
   bedroom: { C: Bedroom, labelY: 32 },
   'post-office': { C: PostOffice, labelY: 26 },
   restaurant: { C: Restaurant, labelY: 26 },

@@ -254,6 +254,7 @@ const LANDMARK_SPECS: LandmarkSpec[] = [
   { id: 'town-hall', road: 'wilshire', near: [-10, 60] },
   { id: 'clock-tower', road: 'hope', near: [-180, 70] },
   { id: 'post-office', road: 'fifth', near: [-20, -150] },
+  { id: 'radio', road: 'sunset', near: [90, -200] },
   // West side
   { id: 'university', road: 'sunset', near: [-330, -190] },
   { id: 'library', road: 'wilshire', near: [-300, -20] },

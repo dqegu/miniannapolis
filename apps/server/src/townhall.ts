@@ -60,11 +60,11 @@ const addDays = (date: string, n: number) => {
 
 // ---------------------------------------------------------------- key/value docs
 
-function getDoc<T>(key: string, fallback: T): T {
+export function getDoc<T>(key: string, fallback: T): T {
   const r = db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined;
   return r ? (JSON.parse(r.value) as T) : fallback;
 }
-function setDoc(key: string, value: unknown) {
+export function setDoc(key: string, value: unknown) {
   db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }
 

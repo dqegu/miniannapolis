@@ -1,4 +1,4 @@
-import type { CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -58,3 +58,9 @@ export const createAction = (a: Partial<WeeklyAction>) => json<WeeklyAction>('/a
 export const updateAction = (id: number, a: Partial<WeeklyAction>) => json<WeeklyAction>(`/actions/${id}`, put(a));
 export const deleteAction = (id: number) => json<{ ok: true }>(`/actions/${id}`, { method: 'DELETE' });
 export const saveReview = (sprintId: number, week: number, r: Partial<WeekReview>) => json<WeekReview>(`/reviews/${sprintId}/${week}`, put(r));
+
+// ---------------------------------------------------------------- Radio Station
+
+export const getRadio = () => json<RadioSettings>('/radio');
+export const setRadioPlaylist = (link: string) =>
+  json<RadioSettings>('/radio/playlist', { method: 'PUT', body: JSON.stringify({ link }) });

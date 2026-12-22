@@ -8,6 +8,7 @@ export type BuildingId =
   | 'hq'
   | 'town-hall'
   | 'news-studio'
+  | 'radio'
   | 'bedroom'
   | 'post-office'
   | 'restaurant'
@@ -45,6 +46,7 @@ export const BUILDINGS: Record<BuildingId, BuildingInfo> = {
   hq: { id: 'hq', name: 'HQ', emoji: '🕵️', district: 'productivity', phase: 1, tagline: "Today's missions and focus mode", onPhone: true },
   'town-hall': { id: 'town-hall', name: 'Town Hall', emoji: '🏛️', district: 'productivity', phase: 1, tagline: 'Dream life, goals and 12-week sprints', onPhone: false },
   'news-studio': { id: 'news-studio', name: 'News Studio', emoji: '📺', district: 'productivity', phase: 1, tagline: 'MiniAnnapolis News, every morning at 05:55', onPhone: true },
+  radio: { id: 'radio', name: 'Radio Station', emoji: '📻', district: 'productivity', phase: 1, tagline: 'MA FM: your Spotify playlist, or 90s and 2000s movie songs', onPhone: true },
   bedroom: { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', district: 'manifestation', phase: 1, tagline: 'Revision, affirmations and sleep visualisation', onPhone: true },
   'post-office': { id: 'post-office', name: 'Post Office', emoji: '📮', district: 'productivity', phase: 2, tagline: 'Email triage and people to reply to', onPhone: true },
   restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Meal prep plans, recipes and freezer', onPhone: false },
@@ -348,4 +350,51 @@ export function sprintWeekOf(start: string, date: string): number {
   if (date < start) return 0;
   const i = sprintWeeks(start).findIndex(([, to]) => date <= to);
   return i < 0 ? 12 : i + 1;
+}
+
+// ---------------------------------------------------------------- Radio Station
+
+export interface RadioTrack {
+  /** Spotify track id. */
+  id: string;
+  title: string;
+  artist: string;
+  film: string;
+  year: number;
+}
+
+/** Chick Flick FM: plays when no Spotify playlist is chosen. Every id checked against Spotify. */
+export const CHICK_FLICK_FM: RadioTrack[] = [
+  { id: '4Ohb7BXQ0Zp3EBSpHzMRJH', title: 'Perfect Day', artist: 'Hoku', film: 'Legally Blonde', year: 2001 },
+  { id: '5p9XWUdvbUzmPCukOmwoU3', title: 'Suddenly I See', artist: 'KT Tunstall', film: 'The Devil Wears Prada', year: 2006 },
+  { id: '7J1S5n6Kn4wZEu6xrBT0gk', title: 'What Dreams Are Made Of', artist: 'Hilary Duff', film: 'The Lizzie McGuire Movie', year: 2003 },
+  { id: '754kgU5rWscRTfvlsuEwFp', title: 'Kiss Me', artist: 'Sixpence None the Richer', film: "She's All That", year: 1999 },
+  { id: '1UIcXPLmKyPeCDapvMP2hG', title: 'Supergirl!', artist: 'Krystal', film: 'The Princess Diaries', year: 2001 },
+  { id: '4z4PB23xYTg1oANmyZovsw', title: "Why Can't I?", artist: 'Liz Phair', film: '13 Going on 30', year: 2004 },
+  { id: '0jmHObvVIbWJse3OoE4Jmz', title: 'Kids in America', artist: 'The Muffs', film: 'Clueless', year: 1995 },
+  { id: '69Zl2MdeQE8twZdiMXJXxZ', title: 'Ultimate', artist: 'Lindsay Lohan', film: 'Freaky Friday', year: 2003 },
+  { id: '3YtS8wYzkeN386Sn3k2TXJ', title: 'Rip Her to Shreds', artist: 'Boomkat', film: 'Mean Girls', year: 2004 },
+  { id: '4BTGKnL3SJLoYVyt1G4xKr', title: 'Watch Me Shine', artist: 'Joanna Pacitti', film: 'Legally Blonde', year: 2001 },
+  { id: '3JSlThUtSZKbwhO9dURnxB', title: 'I Want You to Want Me', artist: 'Letters to Cleo', film: '10 Things I Hate About You', year: 1999 },
+  { id: '17xAjxyUW68z2BJ5tOQBee', title: 'Breakaway', artist: 'Kelly Clarkson', film: 'The Princess Diaries 2', year: 2004 },
+  { id: '7q3qX7Ees3FZtRFJXWgPZs', title: "It's Raining Men", artist: 'Geri Halliwell', film: "Bridget Jones's Diary", year: 2001 },
+  { id: '4yjq6ABrdGjvvNpv4mlA36', title: 'Vogue', artist: 'Madonna', film: 'The Devil Wears Prada', year: 2006 },
+  { id: '6yT86bU8625XcaQhuXYY38', title: 'Beautiful Soul', artist: 'Jesse McCartney', film: 'A Cinderella Story', year: 2004 },
+  { id: '7GbqE3MlkKosIaCvf50JRK', title: 'Lady Marmalade', artist: "Christina Aguilera, Lil' Kim, Mýa & P!nk", film: 'Moulin Rouge!', year: 2001 },
+  { id: '0Wm7HIduuSXrbsiFsGLzOh', title: 'Miracles Happen', artist: 'Myra', film: 'The Princess Diaries', year: 2001 },
+  { id: '5b6v3PGTEXnOEh4hy9aPhS', title: 'Mickey', artist: 'Toni Basil', film: 'Bring It On', year: 2000 },
+  { id: '3XpgLBx3TGuDIFV5gUaR0w', title: 'Only Hope', artist: 'Mandy Moore', film: 'A Walk to Remember', year: 2002 },
+  { id: '4SVvJOgO3N8Sx0SyXomTDq', title: 'Love Is All Around', artist: 'Wet Wet Wet', film: 'Four Weddings and a Funeral', year: 1994 },
+];
+
+/** A Spotify playlist or album chosen for the radio. */
+export interface RadioPlaylist {
+  /** e.g. spotify:playlist:37i9dQZF1DXcBWIGoYBM5M */
+  uri: string;
+  name: string;
+  url: string;
+}
+
+export interface RadioSettings {
+  playlist: RadioPlaylist | null;
 }

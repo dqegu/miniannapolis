@@ -22,6 +22,11 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
     greeting: "Good morning, MiniAnnapolis! Here's what's happening in your world.",
     coming: ['Ready by 05:55 on your phone', 'Your day, projects and wins', 'UK & world, AI and comp-neuro news', 'Dispatch from the Future'],
   },
+  radio: {
+    role: 'DJ Anna',
+    greeting: "You're listening to MA FM, the soundtrack of your main-character era.",
+    coming: ['Your Spotify playlists', 'Chick Flick FM: 90s and 2000s movie songs', 'Keeps playing while you walk around the city'],
+  },
   bedroom: {
     role: 'Dreamer Anna',
     greeting: 'Fall asleep in the feeling of the wish fulfilled.',

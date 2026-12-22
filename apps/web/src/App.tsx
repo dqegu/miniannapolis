@@ -5,6 +5,7 @@ import type { Bubble } from './city3d/Landmark';
 import { BuildingPanel } from './ui/BuildingPanel';
 import { Logo } from './ui/Logo';
 import { PocketMA } from './ui/PocketMA';
+import { RadioDock, RadioProvider } from './ui/Radio';
 import { fetchNotifications, markSeen } from './ui/api';
 
 const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
@@ -18,14 +19,15 @@ export function App() {
   });
 
   return (
-    <>
+    <RadioProvider>
       {view === 'city' ? (
         <CityView onOpen={setOpen} onPocket={() => setView('pocket')} />
       ) : (
         <PocketMA onOpen={setOpen} onShowCity={() => setView('city')} />
       )}
+      <RadioDock />
       {open && <BuildingPanel id={open} onClose={() => setOpen(null)} />}
-    </>
+    </RadioProvider>
   );
 }
 
