@@ -1,4 +1,4 @@
-import { LIFE_AREAS, type DreamProfile, type Goal, type GoalStatus, type GoalTier, type LifeAreaId, type Milestone, type NewGoal, type QuestAnswers, type Sprint, type TownHallState, type WeekReview, type WeeklyAction } from '@ma/shared';
+import { LIFE_AREAS, sprintWeekOf, sprintWeeks, type DreamProfile, type Goal, type GoalStatus, type GoalTier, type LifeAreaId, type Milestone, type NewGoal, type QuestAnswers, type Sprint, type TownHallState, type WeekReview, type WeeklyAction } from '@ma/shared';
 import { db } from './db.ts';
 import { localDate } from './plans.ts';
 import { aiReady } from './ai.ts';
@@ -169,11 +169,7 @@ export function currentSprint(today = localDate()): Sprint | null {
   return r ? toSprint(r) : null;
 }
 
-export const weekOf = (s: Sprint, date = localDate()) => {
-  if (date < s.start) return 0;
-  const days = Math.round((new Date(`${date}T12:00:00`).getTime() - new Date(`${s.start}T12:00:00`).getTime()) / 864e5);
-  return Math.min(12, Math.floor(days / 7) + 1);
-};
+export const weekOf = (s: Sprint, date = localDate()) => sprintWeekOf(s.start, date);
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const getSprint = (id: number) => {
@@ -187,8 +183,9 @@ function assertFree(start: string, end: string, except = 0) {
 /** A sprint can start on any day; its 12 weeks are counted from that day. */
 export function createSprint(start: string, goalIds: number[]): Sprint {
   const s = isDate(start) ? start : localDate();
-  assertFree(s, addDays(s, 83));
-  const { lastInsertRowid } = db.prepare('INSERT INTO sprint (start, end, goal_ids) VALUES (?, ?, ?)').run(s, addDays(s, 83), JSON.stringify(goalIds.slice(0, 3).map(Number)));
+  const end = sprintWeeks(s)[11][1];
+  assertFree(s, end);
+  const { lastInsertRowid } = db.prepare('INSERT INTO sprint (start, end, goal_ids) VALUES (?, ?, ?)').run(s, end, JSON.stringify(goalIds.slice(0, 3).map(Number)));
   return getSprint(Number(lastInsertRowid))!;
 }
 
@@ -202,14 +199,16 @@ export function updateSprint(id: number, p: { goalIds?: number[]; end?: string; 
     if (s.start <= today) throw new Error('This sprint has already started');
     if (p.start < today) throw new Error('Pick a start date from today onwards');
     start = p.start;
-    end = addDays(start, 83);
+    const oldWeeks = sprintWeeks(s.start), newWeeks = sprintWeeks(start);
+    end = newWeeks[11][1];
     assertFree(start, end, id);
-    // Keep planned actions attached to their week number; their calendar slots move with the sprint.
-    const shift = Math.round((new Date(`${start}T12:00:00`).getTime() - new Date(`${s.start}T12:00:00`).getTime()) / 864e5);
+    // Actions keep their week number; a calendar slot keeps its place in that week (clamped to the new week's days).
+    const dayDiff = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00`).getTime() - new Date(`${a}T12:00:00`).getTime()) / 864e5);
     for (const a of listActions(id).filter((x) => x.when)) {
-      const d = new Date(`${a.when}:00`);
-      d.setDate(d.getDate() + shift);
-      db.prepare('UPDATE weekly_action SET at = ? WHERE id = ?').run(`${localDate(d)}T${a.when!.slice(11)}`, a.id);
+      const [from] = oldWeeks[a.week - 1];
+      const [nFrom, nTo] = newWeeks[a.week - 1];
+      const offset = Math.max(0, Math.min(dayDiff(nFrom, nTo), dayDiff(from, a.when!.slice(0, 10))));
+      db.prepare('UPDATE weekly_action SET at = ? WHERE id = ?').run(`${addDays(nFrom, offset)}T${a.when!.slice(11)}`, a.id);
     }
   }
   // `end` may only move earlier (ending a sprint early), never past 12 weeks.

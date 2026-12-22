@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  LIFE_AREAS, QUEST_STEPS,
+  LIFE_AREAS, QUEST_STEPS, sprintWeeks,
   type DreamProfile, type Goal, type GoalTier, type LifeAreaId, type ProfileDraft, type Sprint, type TownHallState, type WeeklyAction,
 } from '@ma/shared';
 import * as api from './api';
@@ -18,7 +18,7 @@ const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T12:00:00`)
 const daysBetween = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00`).getTime() - new Date(`${a}T12:00:00`).getTime()) / 864e5);
 const long = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 /** Is today the last day of one of the sprint's weeks (review day)? */
-export const isReviewDay = (s: Sprint | null, today = ymd(new Date())) => !!s && today >= s.start && today <= s.end && daysBetween(s.start, today) % 7 === 6;
+export const isReviewDay = (s: Sprint | null, today = ymd(new Date())) => !!s && today <= s.end && sprintWeeks(s.start).some(([, to]) => to === today);
 const short = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const areaOf = (id: LifeAreaId) => LIFE_AREAS.find((a) => a.id === id)!;
 const TIER_LABEL: Record<GoalTier, string> = { necessary: 'Necessary', want: 'Want', nice: 'Nice to have' };
@@ -31,7 +31,7 @@ export function weekScore(actions: WeeklyAction[], week: number) {
   const done = list.filter((a) => a.done).length;
   return { done, total: list.length, pct: list.length ? Math.round((done / list.length) * 100) : null };
 }
-const weekDates = (s: Sprint, week: number) => [addDays(s.start, (week - 1) * 7), addDays(s.start, (week - 1) * 7 + 6)] as const;
+const weekDates = (s: Sprint, week: number) => sprintWeeks(s.start)[week - 1];
 
 function useTownHall() {
   const [state, setState] = useState<TownHallState | null>(null);
@@ -504,7 +504,7 @@ function ActionList({ sprint, week, goal, actions, reload, allowWhen = false }: 
     setText('');
     await reload();
   };
-  const [d0] = weekDates(sprint, week);
+  const [d0, d1] = weekDates(sprint, week);
   return (
     <div className="th-actions" style={{ ['--area' as string]: goal ? AREA_COLOURS[goal.area] : 'var(--violet)' }}>
       <div className="th-actions-head">{goal ? `${areaOf(goal.area).emoji} ${goal.title}` : '✦ Other'}</div>
@@ -516,7 +516,7 @@ function ActionList({ sprint, week, goal, actions, reload, allowWhen = false }: 
             <span className="ct-check-text">{a.title}</span>
           </label>
           {allowWhen && (
-            <WhenPicker weekStart={d0} value={a.when} onChange={async (when) => { await api.updateAction(a.id, { when }); await reload(); }} />
+            <WhenPicker from={d0} to={d1} value={a.when} onChange={async (when) => { await api.updateAction(a.id, { when }); await reload(); }} />
           )}
           {!allowWhen && a.when && <span className="ct-when">{new Date(a.when).toLocaleDateString('en-GB', { weekday: 'short' })} {a.when.slice(11)}</span>}
           <button className="ct-del" aria-label="Remove" onClick={async () => { await api.deleteAction(a.id); await reload(); }}>✕</button>
@@ -527,14 +527,14 @@ function ActionList({ sprint, week, goal, actions, reload, allowWhen = false }: 
   );
 }
 
-function WhenPicker({ weekStart, value, onChange }: { weekStart: string; value: string | null; onChange: (v: string | null) => void }) {
+function WhenPicker({ from, to, value, onChange }: { from: string; to: string; value: string | null; onChange: (v: string | null) => void }) {
   const day = value?.slice(0, 10) ?? '';
   const time = value?.slice(11) ?? '';
   return (
     <span className="th-when">
       <select className="ct-input" value={day} onChange={(e) => onChange(e.target.value ? `${e.target.value}T${time || '09:00'}` : null)}>
         <option value="">No time</option>
-        {Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((d) => (
+        {Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i)).map((d) => (
           <option key={d} value={d}>{new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })}</option>
         ))}
       </select>
@@ -561,7 +561,7 @@ function SprintTab({ state, reload, goTo }: Ctx & { goTo: (t: Tab) => void }) {
           <small>
             {week === 0
               ? `in ${daysBetween(ymd(new Date()), sprint.start)} day${daysBetween(ymd(new Date()), sprint.start) === 1 ? '' : 's'} · plan your first weeks now`
-              : `${short(sprint.start)} – ${short(sprint.end)} · review on ${new Date(`${addDays(sprint.start, 6)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}s`}
+              : `${short(sprint.start)} – ${short(sprint.end)} · reviews on Sundays`}
           </small>
         </div>
         <button className="ct-chipbtn" onClick={() => setEditing(true)}>Edit sprint</button>
@@ -632,8 +632,10 @@ function NewSprint({ state, reload, existing, goTo }: { state: TownHallState; re
             <input className="ct-input" type="date" min={today} value={start} onChange={(e) => e.target.value && setStart(e.target.value)} />
           </div>
           <p className="ct-muted th-note">
-            {long(start)} → {long(addDays(start, 83))}. Each sprint week runs {new Date(`${start}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })} to{' '}
-            {new Date(`${addDays(start, 6)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}, and your weekly review is on the {new Date(`${addDays(start, 6)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}.
+            {(() => {
+              const w = sprintWeeks(start);
+              return `${long(start)} → ${long(w[11][1])}. ${w[0][0] === addDays(w[0][1], -6) ? 'Weeks run Monday to Sunday' : `Week 1 is ${long(w[0][0])} – ${long(w[0][1])}, then Monday-to-Sunday weeks`}, with your review every Sunday.`;
+            })()}
           </p>
         </div>
       )}

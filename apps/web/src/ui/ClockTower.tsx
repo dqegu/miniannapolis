@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { sprintWeekOf } from '@ma/shared';
 import type { CalendarEvent, CalendarResponse, CalendarSourceId, DayPlan, PlanPriority, PlanStats } from '@ma/shared';
 import { addEvent, deleteEvent, getCalendar, getPlan, getPlanStats, getTownHall, savePlan, syncCalendar } from './api';
 
@@ -352,7 +353,7 @@ function PlanRitual({ date, onDone, onSeeDay }: { date: string; onDone: (s: Plan
   useEffect(() => {
     getTownHall().then((t) => {
       if (!t.sprint || date < t.sprint.start || date > t.sprint.end) return;
-      const wk = Math.floor(Math.round((dayStart(date).getTime() - dayStart(t.sprint.start).getTime()) / 864e5) / 7) + 1;
+      const wk = sprintWeekOf(t.sprint.start, date);
       setSprintIdeas(t.actions.filter((a) => a.week === wk && !a.done).map((a) => a.title));
     }, () => undefined);
   }, [date]);

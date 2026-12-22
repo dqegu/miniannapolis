@@ -322,3 +322,30 @@ export const QUEST_STEPS = [
     ],
   },
 ] as const;
+
+/**
+ * The 12 weeks of a sprint as [first day, last day] (YYYY-MM-DD).
+ * Weeks run Monday to Sunday so reviews always fall on a Sunday. If the sprint
+ * starts mid-week, week 1 runs from the start day to the Sunday after next
+ * (e.g. Fri 1 Jan → Sun 10 Jan), then normal weeks follow.
+ */
+export function sprintWeeks(start: string): Array<[string, string]> {
+  const at = (date: string, n: number) => {
+    const d = new Date(`${date}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const dow = new Date(`${start}T12:00:00`).getDay(); // 0 = Sunday
+  let firstEnd = at(start, (7 - dow) % 7); // first Sunday on or after start
+  if (dow !== 1) firstEnd = at(firstEnd, 7); // a mid-week start absorbs the stub into week 1
+  const weeks: Array<[string, string]> = [[start, firstEnd]];
+  for (let w = 1; w < 12; w++) weeks.push([at(firstEnd, 7 * (w - 1) + 1), at(firstEnd, 7 * w)]);
+  return weeks;
+}
+
+/** Which week of the sprint `date` falls in: 1–12, or 0 before it starts. */
+export function sprintWeekOf(start: string, date: string): number {
+  if (date < start) return 0;
+  const i = sprintWeeks(start).findIndex(([, to]) => date <= to);
+  return i < 0 ? 12 : i + 1;
+}
