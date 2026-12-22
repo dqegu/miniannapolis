@@ -30,6 +30,11 @@ export function aiErrorMessage(e: unknown) {
   if (e instanceof AiNotConnected) return e.message;
   if (e instanceof Anthropic.AuthenticationError) return 'Claude rejected the API key. Check ANTHROPIC_API_KEY in apps/server/.env';
   if (e instanceof Anthropic.RateLimitError) return 'Claude is busy right now. Try again in a minute';
-  if (e instanceof Anthropic.APIError) return `Claude error (${e.status ?? 'network'})`;
+  if (e instanceof Anthropic.APIError) {
+    const msg = (e.error as { error?: { message?: string } } | undefined)?.error?.message ?? '';
+    if (/credit balance/i.test(msg))
+      return 'Your Claude API account is out of credit. Add credit at platform.claude.com → Settings → Billing, then try again';
+    return msg ? `Claude error (${e.status}): ${msg}` : `Claude error (${e.status ?? 'network'})`;
+  }
   return e instanceof Error ? e.message : 'Something went wrong talking to Claude';
 }

@@ -96,7 +96,8 @@ export function DayNight({ hourOverride, shadowSize = 4096 }: { hourOverride?: n
     }
     const d = new Date();
     const hour = hourOverride ?? d.getHours() + d.getMinutes() / 60;
-    if (Math.abs(hour - lastHour.current) < 0.01) return;
+    // Re-applied every frame (it is cheap): anything that resets a light or the
+    // environment intensity in between, such as a re-render, is undone at once.
     lastHour.current = hour;
     const n = nightnessAt(hour);
     world.hour = hour;

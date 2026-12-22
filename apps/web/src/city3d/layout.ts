@@ -123,9 +123,12 @@ const ROAD_SPECS: RoadSpec[] = [
     pts: [pch(-300), [-460, -280], [-340, -235], [-200, -262], [-60, -215], [80, -240], [220, -200], [380, -245], [540, -215], [700, -250], [900, -230], [1250, -260]],
   },
   { id: 'grand', kind: 'street', pts: [[-60, -217], [5, -110], [0, 0], [-5, 110], [20, 220], [60, 292]] },
-  { id: 'hope', kind: 'street', pts: [[-200, -262], [-150, -120], [-155, 4], [-150, 120], [-120, 250], [-40, 330]] },
-  { id: 'fifth', kind: 'street', pts: [[-300, -105], [-150, -114], [5, -110], [150, -106], [300, -118]] },
-  { id: 'third', kind: 'street', pts: [[-300, 112], [-150, 120], [-5, 110], [150, 118], [300, 126], [470, 150], [640, 26]] },
+  // Hope runs on into the Dream District loop.
+  { id: 'hope', kind: 'street', pts: [[-200, -262], [-150, -120], [-155, 4], [-150, 120], [-120, 250], [-55, 330], [-6, 377]] },
+  // Fifth runs from the coast highway to Sunset.
+  { id: 'fifth', kind: 'street', pts: [pch(-105), [-400, -104], [-300, -105], [-150, -114], [5, -110], [150, -106], [300, -118], [355, -175], [380, -245]] },
+  // Third runs from the coast highway to Wilshire.
+  { id: 'third', kind: 'street', pts: [pch(112), [-400, 114], [-300, 112], [-150, 120], [-5, 110], [150, 118], [300, 126], [470, 150], [640, 26]] },
   { id: 'dream-loop', kind: 'street', closed: true, palms: true, pts: loop(DREAM.x, DREAM.z, 160, 12, 14) },
   { id: 'dreamway', kind: 'street', palms: true, pts: [pch(420), [-380, 430], [-200, 450], [-40, 445]] },
   { id: 'airport-rd', kind: 'street', pts: [[800, 40], [850, 180], [790, 320], [800, 420]] },
@@ -251,9 +254,9 @@ const LANDMARK_SPECS: LandmarkSpec[] = [
   { id: 'hq', road: 'wilshire', near: [80, -40] },
   { id: 'news-studio', road: 'wilshire', near: [210, 40] },
   { id: 'bank', road: 'wilshire', near: [-100, -40] },
-  { id: 'town-hall', road: 'wilshire', near: [-10, 60] },
+  { id: 'town-hall', road: 'wilshire', near: [-78, 60] },
   { id: 'clock-tower', road: 'hope', near: [-180, 70] },
-  { id: 'post-office', road: 'fifth', near: [-20, -150] },
+  { id: 'post-office', road: 'fifth', near: [-75, -150] },
   { id: 'radio', road: 'sunset', near: [90, -200] },
   // West side
   { id: 'university', road: 'sunset', near: [-330, -190] },
@@ -375,6 +378,24 @@ function isFree(x: number, z: number, r: number) {
   return true;
 }
 
+/** Road samples bucketed by cell, so buildings can keep off every road (not just the one they front). */
+const roadCells = new Map<string, Array<{ x: number; z: number; clear: number }>>();
+for (const r of ROADS)
+  for (let i = 0; i < r.xs.length; i++) {
+    const k = `${Math.floor(r.xs[i] / OCELL)},${Math.floor(r.zs[i] / OCELL)}`;
+    let cell = roadCells.get(k);
+    if (!cell) roadCells.set(k, (cell = []));
+    cell.push({ x: r.xs[i], z: r.zs[i], clear: r.width / 2 + SIDEWALK / 2 });
+  }
+/** Is a building of this half-size clear of the roads and their sidewalks? */
+export function clearOfRoads(x: number, z: number, half: number) {
+  const cx = Math.floor(x / OCELL), cz = Math.floor(z / OCELL);
+  for (let a = -1; a <= 1; a++)
+    for (let b = -1; b <= 1; b++)
+      for (const p of roadCells.get(`${cx + a},${cz + b}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < p.clear + half * 0.85) return false;
+  return true;
+}
+
 // ---------------------------------------------------------------- buildings
 
 export type FillerKind = 'tower' | 'round' | 'mid' | 'dream';
@@ -450,7 +471,7 @@ function buildCity() {
     if (zone === 'suburb') {
       const w = 11 + rand() * 5, d = 10 + rand() * 4;
       const r = Math.hypot(w, d) / 2 + 5;
-      if (!isFree(x, z, r)) return false;
+      if (!isFree(x, z, r) || !clearOfRoads(x, z, Math.max(w, d) / 2)) return false;
       const pool = rand() < 0.55;
       occAdd({ x, z, r: pool ? r + 4 : r });
       houses.push({
@@ -463,7 +484,7 @@ function buildCity() {
     const w = zone === 'downtown' ? 18 + rand() * 8 : 15 + rand() * 7;
     const d = zone === 'downtown' ? 18 + rand() * 8 : 14 + rand() * 6;
     const r = Math.hypot(w, d) / 2 + 7;
-    if (!isFree(x, z, r)) return false;
+    if (!isFree(x, z, r) || !clearOfRoads(x, z, Math.max(w, d) / 2)) return false;
     occAdd({ x, z, r });
     let h: number, kind: FillerKind, palette: typeof TOWER_PALETTE;
     if (zone === 'downtown') {

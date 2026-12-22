@@ -26,6 +26,8 @@ export interface Actor {
   /** Direction she faces (radians about y, 0 = +z). */
   facing: number;
   friend?: boolean;
+  /** Camera distance and height for close-ups (some spots are ringed by trees). */
+  cam?: { dist: number; height: number };
 }
 
 const SCALE = 2.4;
@@ -38,11 +40,13 @@ interface RoleSpec {
   /** Distance in front of the landmark centre, as a fraction of its footprint radius plus metres. */
   d?: (r: number) => number;
   side?: number;
+  cam?: { dist: number; height: number };
 }
 
 const ROLES: RoleSpec[] = [
   { building: 'news-studio', pose: 'presenting', doing: 'is reading the morning news', outfit: 5 },
-  { building: 'garden', pose: 'gardening', doing: 'is watering the flowers', outfit: 6, d: (r) => r * 0.8 },
+  // On the inner circular path, facing the flower ring (the trees stand in a ring further out).
+  { building: 'garden', pose: 'gardening', doing: 'is watering the flowers', outfit: 6, d: () => 17.5, side: 5, cam: { dist: 8, height: 7 } },
   { building: 'radio', pose: 'dancing', doing: 'is spinning Y2K hits on MA FM', outfit: 2 },
   { building: 'clock-tower', pose: 'writing', doing: 'is planning tomorrow', outfit: 1, side: 6 },
   { building: 'town-hall', pose: 'waving', doing: 'is giving a speech about your dream life', outfit: 0, d: () => 25.5, side: 3 },
@@ -71,6 +75,7 @@ const ROLE_ACTORS: Actor[] = ROLES.map((r) => {
     doing: r.doing,
     pose: r.pose,
     outfit: r.outfit,
+    cam: r.cam,
     ...s,
   };
 });
@@ -82,8 +87,12 @@ function friendActors(friends: Friend[]): Actor[] {
     const n = count.get(f.place) ?? 0;
     count.set(f.place, n + 1);
     const role = ROLES.find((r) => r.building === f.place);
-    const side = (role?.side ?? 0) + (n % 2 ? -1 : 1) * (5 + Math.floor(n / 2) * 4.5);
-    const s = spot(f.place, role?.d ?? ((rad) => rad + 2), side);
+    // A tight group around the building's own Anna (the one spot known to be clear),
+    // side by side, so nobody ends up inside a tree, a wall or the pavement.
+    const k = role ? n + 1 : n;
+    const side = (role?.side ?? 0) + (k === 0 ? 0 : (k % 2 ? 1 : -1) * 2.3 * Math.ceil(k / 2));
+    const base = role?.d ?? ((rad: number) => rad + 2);
+    const s = spot(f.place, base, side);
     return {
       key: `friend-${f.id}`,
       building: f.place,
@@ -92,6 +101,7 @@ function friendActors(friends: Friend[]): Actor[] {
       pose: f.pose,
       look: f.look,
       friend: true,
+      cam: role?.cam,
       ...s,
     };
   });

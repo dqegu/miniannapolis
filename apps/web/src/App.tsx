@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BUILDINGS, type BuildingId } from '@ma/shared';
 import { City3D, spinCity, tiltCity } from './city3d/City3D';
 import type { Bubble } from './city3d/Landmark';
@@ -40,6 +40,7 @@ function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) =>
   const [banners, setBanners] = useState<string[]>([]);
   const [bubbles, setBubbles] = useState<Partial<Record<BuildingId, Bubble>>>({});
   const [touring, setTouring] = useState<Actor | null>(null);
+  const bannerDone = useCallback(() => setBanners((b) => b.slice(1)), []);
   useEffect(() => {
     const on = (e: Event) => setTouring((e as CustomEvent<Actor | null>).detail);
     window.addEventListener('ma-tour', on);
@@ -90,7 +91,7 @@ function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) =>
           onBuildingTap={onOpen}
           hourOverride={hourOverride}
           banner={banners[0] ?? null}
-          onBannerDone={() => setBanners((b) => b.slice(1))}
+          onBannerDone={bannerDone}
           bubbles={bubbles}
           lite={isPhone() || new URLSearchParams(location.search).get('quality') === 'low'}
         />

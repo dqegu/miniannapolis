@@ -63,6 +63,8 @@ interface RadioState {
   track: RadioTrack | null;
   progress: { position: number; duration: number };
   error: string | null;
+  /** The browser blocked the next song from starting on its own. */
+  stalled: boolean;
   start(station?: Station): void;
   toggle(): void;
   next(): void;
@@ -97,6 +99,9 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const creating = useRef<Promise<EmbedController> | null>(null);
   const wantPlay = useRef(false);
   const endTimer = useRef<number | undefined>(undefined);
+  const stallTimer = useRef<number | undefined>(undefined);
+  const nearEnd = useRef(false);
+  const [stalled, setStalled] = useState(false);
   const stationRef = useRef(station);
   stationRef.current = station;
   const advance = useRef<() => void>(() => {});
@@ -132,13 +137,23 @@ export function RadioProvider({ children }: { children: ReactNode }) {
               c.addListener('playback_update', ({ data }) => {
                 setPlaying(!data.isPaused);
                 setProgress({ position: data.position, duration: data.duration });
-                window.clearTimeout(endTimer.current);
+                if (!data.isPaused) {
+                  window.clearTimeout(stallTimer.current);
+                  setStalled(false);
+                }
                 if (stationRef.current !== 'movies' || data.duration <= 0) return;
-                // Spotify has no "ended" event, and its updates simply stop when a song
-                // finishes: near the end, set a timer for just after the last note.
-                if (data.isPaused && data.position >= data.duration - 300) advance.current();
-                else if (!data.isPaused && data.position >= data.duration - 2000)
+                // Spotify has no "ended" event. Depending on whether you're logged in, a
+                // finished song either stops sending updates, pauses at the end, or jumps
+                // back to 0:00 paused. Catch all three.
+                const wasNearEnd = nearEnd.current;
+                nearEnd.current = data.position >= data.duration - 2500;
+                if (data.isPaused && !data.isBuffering && wantPlay.current && (nearEnd.current || (wasNearEnd && data.position < 3000))) {
+                  window.clearTimeout(endTimer.current);
+                  advance.current();
+                } else if (!data.isPaused && nearEnd.current) {
+                  window.clearTimeout(endTimer.current);
                   endTimer.current = window.setTimeout(() => advance.current(), data.duration - data.position + 1500);
+                } else if (!data.isPaused) window.clearTimeout(endTimer.current);
               });
               ctrl.current = c;
               resolve(c);
@@ -154,7 +169,15 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     (st: Station, p: number) => {
       const uri = uriFor(st, p);
       wantPlay.current = true;
+      nearEnd.current = false;
       window.clearTimeout(endTimer.current);
+      // Some browsers block starting the next song without a tap: try again, then ask.
+      window.clearTimeout(stallTimer.current);
+      stallTimer.current = window.setTimeout(() => {
+        if (!wantPlay.current) return;
+        ctrl.current?.play();
+        stallTimer.current = window.setTimeout(() => wantPlay.current && setStalled(true), 2500);
+      }, 2500);
       setError(null);
       setOn(true);
       const fresh = !ctrl.current;
@@ -188,6 +211,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       track: station === 'movies' ? CHICK_FLICK_FM[order[pos]] : null,
       progress,
       error,
+      stalled,
       start: (st = playlist ? station : 'movies') => {
         const s = st === 'playlist' && !playlist ? 'movies' : st;
         setStation(s);
@@ -204,6 +228,8 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       turnOff: () => {
         wantPlay.current = false;
         window.clearTimeout(endTimer.current);
+        window.clearTimeout(stallTimer.current);
+        setStalled(false);
         ctrl.current?.pause();
         setOn(false);
       },
@@ -226,7 +252,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
         if (el && frame && frame.parentElement !== el) el.replaceChildren(frame);
       },
     }),
-    [on, playing, station, playlist, order, pos, progress, error, load, goTo],
+    [on, playing, station, playlist, order, pos, progress, error, stalled, load, goTo],
   );
 
   return <RadioCtx.Provider value={value}>{children}</RadioCtx.Provider>;
@@ -284,6 +310,9 @@ export function RadioDock() {
             </div>
           </div>
           {r.error && <div className="radio-error">{r.error}</div>}
+          {r.stalled && !r.playing && (
+            <div className="radio-error">Your browser paused between songs: tap ▶ on the Spotify player to keep going.</div>
+          )}
           {r.station === 'movies' && r.progress.duration > 0 && (
             <div className="radio-bar" title={`${fmt(r.progress.position)} / ${fmt(r.progress.duration)}`}>
               <i style={{ width: `${Math.min(100, (100 * r.progress.position) / r.progress.duration)}%` }} />

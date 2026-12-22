@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { memo, Suspense, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, MapControls, Sparkles } from '@react-three/drei';
 import { Bloom, BrightnessContrast, ChromaticAberration, EffectComposer, HueSaturation, ToneMapping, Vignette } from '@react-three/postprocessing';
@@ -39,7 +39,24 @@ const vecParam = (name: string, fallback: [number, number, number]) => {
   return v && v.length === 3 && v.every(Number.isFinite) ? (v as [number, number, number]) : fallback;
 };
 
-export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubbles, lite }: City3DProps) {
+/**
+ * Pink and cyan studio lights: what the chrome and glass reflect. Memoised so it
+ * renders once: re-rendering it re-captures the environment (a black flash) and
+ * resets the environment intensity to daytime.
+ */
+const StudioLights = memo(function StudioLights() {
+  return (
+      <Environment resolution={256} frames={1}>
+          <Lightformer form="rect" intensity={2.4} color="#9fe8ff" position={[0, 60, -120]} scale={[400, 120, 1]} />
+          <Lightformer form="rect" intensity={1.6} color="#ffffff" position={[0, 200, 0]} rotation-x={Math.PI / 2} scale={[300, 300, 1]} />
+          <Lightformer form="rect" intensity={2} color="#ff9ad5" position={[150, 40, 100]} rotation-y={-Math.PI / 2} scale={[200, 60, 1]} />
+          <Lightformer form="rect" intensity={1.4} color="#c3a6ff" position={[-150, 30, 0]} rotation-y={Math.PI / 2} scale={[200, 60, 1]} />
+          <Lightformer form="ring" intensity={3} color="#ff4fa3" position={[0, 20, 160]} scale={60} />
+        </Environment>
+  );
+});
+
+export const City3D = memo(function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubbles, lite }: City3DProps) {
   const flyTo = useRef<((p: THREE.Vector3) => void) | null>(null);
 
   return (
@@ -54,13 +71,7 @@ export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubb
       <Suspense fallback={null}>
         <DayNight hourOverride={hourOverride} shadowSize={lite ? 2048 : 4096} />
         {/* Pink and cyan studio lights: they are what the chrome and glass reflect. */}
-        <Environment resolution={256} frames={1}>
-          <Lightformer form="rect" intensity={2.4} color="#9fe8ff" position={[0, 60, -120]} scale={[400, 120, 1]} />
-          <Lightformer form="rect" intensity={1.6} color="#ffffff" position={[0, 200, 0]} rotation-x={Math.PI / 2} scale={[300, 300, 1]} />
-          <Lightformer form="rect" intensity={2} color="#ff9ad5" position={[150, 40, 100]} rotation-y={-Math.PI / 2} scale={[200, 60, 1]} />
-          <Lightformer form="rect" intensity={1.4} color="#c3a6ff" position={[-150, 30, 0]} rotation-y={Math.PI / 2} scale={[200, 60, 1]} />
-          <Lightformer form="ring" intensity={3} color="#ff4fa3" position={[0, 20, 160]} scale={60} />
-        </Environment>
+        <StudioLights />
 
         <Terrain />
         <Ocean />
@@ -117,7 +128,7 @@ export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubb
       </Suspense>
     </Canvas>
   );
-}
+});
 
 const START_TARGET = new THREE.Vector3(...vecParam('look', [-230, 0, -110]));
 
@@ -217,7 +228,7 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
       const ang = a.facing + 0.35;
       goal.current = {
         target: new THREE.Vector3(a.x, a.y + 2.8, a.z),
-        pos: new THREE.Vector3(a.x + Math.sin(ang) * 16, a.y + 8, a.z + Math.cos(ang) * 16),
+        pos: new THREE.Vector3(a.x + Math.sin(ang) * (a.cam?.dist ?? 16), a.y + (a.cam?.height ?? 8), a.z + Math.cos(ang) * (a.cam?.dist ?? 16)),
       };
     };
     window.addEventListener('ma-visit', onVisit);
@@ -285,7 +296,8 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
       const a = cast[tour.current.i % cast.length];
       const ang = a.facing + 0.35 + Math.sin(el * 0.28) * 0.45;
       const tgt = new THREE.Vector3(a.x, a.y + 2.8, a.z);
-      const pos = new THREE.Vector3(a.x + Math.sin(ang) * 15, a.y + 7, a.z + Math.cos(ang) * 15);
+      const dist = a.cam?.dist ?? 15;
+      const pos = new THREE.Vector3(a.x + Math.sin(ang) * dist, a.y + (a.cam?.height ?? 7), a.z + Math.cos(ang) * dist);
       // Fly high between stops so the camera never cuts through buildings.
       pos.y += Math.min(220, c.target.distanceTo(tgt) * 0.7);
       const k = 1 - Math.pow(0.3, dt);
