@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILDINGS, type BuildingId } from '@ma/shared';
-import { City3D } from './city3d/City3D';
+import { City3D, spinCity } from './city3d/City3D';
 import type { Bubble } from './city3d/Landmark';
 import { BuildingPanel } from './ui/BuildingPanel';
 import { Logo } from './ui/Logo';
@@ -100,7 +100,26 @@ function CityView({ onOpen, onPocket }: { onOpen: (id: BuildingId) => void; onPo
           </button>
         </div>
       </header>
-      <div className="hud-hint">✦ Drag to move · right-drag or two fingers to rotate · scroll or pinch to zoom · tap a building ✦</div>
+      <div className="hud-spin" aria-label="Rotate the city">
+        {([-1, 1] as const).map((d) => (
+          <button
+            key={d}
+            className="hud-spin-btn"
+            aria-label={d < 0 ? 'Rotate left' : 'Rotate right'}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              spinCity(d);
+            }}
+            onPointerUp={() => spinCity(0)}
+            onPointerCancel={() => spinCity(0)}
+          >
+            {d < 0 ? '⟲' : '⟳'}
+          </button>
+        ))}
+      </div>
+      <div className="hud-hint">
+        ✦ Drag to move · shift-drag, Q/E or swipe sideways to rotate · scroll or pinch to zoom · tap a building ✦
+      </div>
     </div>
   );
 }

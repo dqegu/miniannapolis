@@ -12,7 +12,7 @@ import { BannerPlane, Traffic, Walkers } from './Life';
 import { Landmark, type Bubble } from './Landmark';
 import { FerrisWheel, TownPlaza } from './landmarks';
 import { AIRPORT_PLACEMENT, DOWNTOWN, DREAM, LANDMARK_SCALE, PIER, PLACEMENTS, TOWN_PLAZA, WORLD } from './layout';
-import { DreamLake, HillSign, Ocean, Roads, Terrain } from './World';
+import { DreamLake, HillSign, LandmarkLots, Ocean, Roads, Terrain } from './World';
 
 export interface City3DProps {
   onBuildingTap: (id: BuildingId) => void;
@@ -66,6 +66,7 @@ export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubb
         <Roads />
         <HillSign />
         <DreamLake />
+        <LandmarkLots />
         <Buildings />
         <Houses />
         <Palms />
@@ -118,10 +119,25 @@ export function City3D({ onBuildingTap, hourOverride, banner, onBannerDone, bubb
 
 const START_TARGET = new THREE.Vector3(...vecParam('look', [-230, 0, -110]));
 
+/** Hold-to-spin from the HUD buttons: dispatch `ma-spin` with detail -1, 0 or 1. */
+export const spinCity = (dir: -1 | 0 | 1) => window.dispatchEvent(new CustomEvent('ma-spin', { detail: dir }));
+
+const UP = new THREE.Vector3(0, 1, 0);
+
 function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.Vector3) => void) | null> }) {
   const controls = useRef<MapControlsImpl>(null);
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const goal = useRef<{ target: THREE.Vector3; pos: THREE.Vector3 } | null>(null);
+  const spin = useRef(0); // -1 left, 0 still, 1 right (buttons / keys)
+  const swipe = useRef(0); // pending rotation from trackpad swipes, radians
+
+  const orbit = (angle: number) => {
+    const c = controls.current;
+    if (!c) return;
+    const offset = camera.position.clone().sub(c.target).applyAxisAngle(UP, angle);
+    camera.position.copy(c.target).add(offset);
+    goal.current = null;
+  };
 
   useEffect(() => {
     flyToRef.current = (p: THREE.Vector3) => {
@@ -135,12 +151,49 @@ function CameraRig({ flyToRef }: { flyToRef: React.MutableRefObject<((p: THREE.V
     const c = controls.current;
     const cancel = () => (goal.current = null);
     c?.addEventListener('start', cancel);
-    return () => c?.removeEventListener('start', cancel);
-  }, [camera, flyToRef]);
+
+    // Two-finger sideways swipe on a trackpad rotates; pinch and vertical scroll still zoom.
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      swipe.current += e.deltaX * 0.004;
+    };
+    // Q / E (or the arrow keys) spin the city.
+    const keyDir = (e: KeyboardEvent) =>
+      e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft' ? -1 : e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight' ? 1 : 0;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      const d = keyDir(e);
+      if (d) spin.current = d;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (keyDir(e) === spin.current) spin.current = 0;
+    };
+    const onSpin = (e: Event) => (spin.current = (e as CustomEvent<number>).detail);
+    const el = gl.domElement.parentElement ?? gl.domElement;
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('ma-spin', onSpin);
+    return () => {
+      c?.removeEventListener('start', cancel);
+      el.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('ma-spin', onSpin);
+    };
+  }, [camera, gl, flyToRef]);
 
   useFrame((_, dt) => {
     const c = controls.current;
     if (!c) return;
+    if (spin.current) orbit(spin.current * dt * 0.9);
+    if (Math.abs(swipe.current) > 0.0005) {
+      const step = swipe.current * Math.min(1, dt * 12);
+      swipe.current -= step;
+      orbit(step);
+    }
     if (goal.current) {
       const k = 1 - Math.pow(0.02, dt);
       c.target.lerp(goal.current.target, k);

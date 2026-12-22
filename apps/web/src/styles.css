@@ -67,6 +67,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 999px; padding: 6px 16px; font-size: 13px; font-weight: 700; font-style: italic; color: var(--ink);
   pointer-events: none; white-space: nowrap;
 }
+/* Hold-to-rotate buttons */
+.hud-spin { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 10px; }
+.hud-spin-btn {
+  position: relative; overflow: hidden; width: 52px; height: 52px; border-radius: 50%;
+  border: 3px solid #fff; color: #fff; font-size: 26px; font-weight: 900; line-height: 1; touch-action: none;
+  background: linear-gradient(180deg, #8fefff, #1fb8e6); box-shadow: 0 0 0 3px #1fb8e6, 0 8px 22px rgba(31, 184, 230, 0.45);
+  text-shadow: 0 1px 0 rgba(0, 80, 120, 0.4); user-select: none; -webkit-user-select: none;
+}
+.hud-spin-btn::before { content: ''; position: absolute; inset: 0 0 auto; height: 55%; background: var(--gloss); pointer-events: none; }
+.hud-spin-btn:active { transform: scale(0.92); }
 @media (max-width: 700px) { .hud-clock, .hud-hint, .hud-level { display: none; } .hud-logo .logo { font-size: 26px !important; } }
 
 /* ---------- 3D labels (only shown on hover) ---------- */

@@ -6,7 +6,7 @@ import { M, glowsAtNight } from './materials';
 import { neonMaterial } from './primitives';
 import { grainTexture, groundTexture, roadTextures } from './textures';
 import {
-  AIRPORT, BEACH, DOWNTOWN, DREAM, DREAM_LAKE, HILL_SIGN, PIER, ROADS, SEA_LEVEL, SIDEWALK, WORLD, coastX, heightAt, noise2, roadPoint,
+  AIRPORT, BEACH, DOWNTOWN, DREAM, DREAM_LAKE, HILL_SIGN, PLACEMENTS, PIER, ROADS, SEA_LEVEL, SIDEWALK, WORLD, coastX, heightAt, noise2, roadPoint,
   type RoadKind,
 } from './layout';
 
@@ -205,6 +205,34 @@ function BeachProps() {
           </group>
         ),
       )}
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------- landmark lots
+
+/** A pale plaza with a thin pink rim under each landmark, so every building reads as its own place. */
+export function LandmarkLots() {
+  const paving = useMemo(() => {
+    const t = groundTexture('paving', '#ffffff').clone();
+    t.repeat.set(12, 12);
+    t.needsUpdate = true;
+    return t;
+  }, []);
+  const lots = PLACEMENTS.filter((p) => p.id !== 'garden');
+  return (
+    <group>
+      {lots.map((p) => (
+        <group key={p.id} position={[p.x, p.y + 0.22, p.z]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <circleGeometry args={[p.r + 10, 48]} />
+            <meshStandardMaterial map={paving} color="#fff0f8" roughness={0.9} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} material={neonMaterial('#ff8ad0')}>
+            <ringGeometry args={[p.r + 9.4, p.r + 10, 64]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }

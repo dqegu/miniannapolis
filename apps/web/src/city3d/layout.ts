@@ -232,7 +232,7 @@ export function nearestRoad(x: number, z: number, maxDist = 80) {
 
 // ---------------------------------------------------------------- landmarks
 
-export const LANDMARK_SCALE = 1.25;
+export const LANDMARK_SCALE = 1.4;
 
 /** Rough footprint radius of each landmark model (before LANDMARK_SCALE). */
 const FOOTPRINT: Partial<Record<BuildingId, number>> = {
@@ -248,12 +248,12 @@ interface LandmarkSpec {
 
 const LANDMARK_SPECS: LandmarkSpec[] = [
   // Downtown
-  { id: 'hq', road: 'wilshire', near: [60, -40] },
-  { id: 'news-studio', road: 'wilshire', near: [140, 40] },
-  { id: 'bank', road: 'wilshire', near: [-80, -40] },
-  { id: 'town-hall', road: 'wilshire', near: [20, 60] },
-  { id: 'clock-tower', road: 'hope', near: [-120, -60] },
-  { id: 'post-office', road: 'fifth', near: [-70, -140] },
+  { id: 'hq', road: 'wilshire', near: [80, -40] },
+  { id: 'news-studio', road: 'wilshire', near: [210, 40] },
+  { id: 'bank', road: 'wilshire', near: [-100, -40] },
+  { id: 'town-hall', road: 'wilshire', near: [-10, 60] },
+  { id: 'clock-tower', road: 'hope', near: [-180, 70] },
+  { id: 'post-office', road: 'fifth', near: [-20, -150] },
   // West side
   { id: 'university', road: 'sunset', near: [-330, -190] },
   { id: 'library', road: 'wilshire', near: [-300, -20] },
@@ -338,8 +338,10 @@ export const HILL_SIGN = { x: -150, z: -430, text: 'MINIANNAPOLIS' };
 // ---------------------------------------------------------------- occupancy
 
 interface Circle { x: number; z: number; r: number }
+/** Clear ground kept around each landmark so it stands on its own. */
+const LANDMARK_CLEARANCE = 24;
 const occupied: Circle[] = [
-  ...PLACEMENTS,
+  ...PLACEMENTS.map((p) => ({ x: p.x, z: p.z, r: p.r + LANDMARK_CLEARANCE })),
   { ...TOWN_PLAZA },
   { x: AIRPORT.x + 20, z: AIRPORT.z, r: 175 },
   { x: HILL_SIGN.x, z: HILL_SIGN.z, r: 100 },
@@ -435,13 +437,14 @@ function buildCity() {
   const fillers: Filler[] = [];
   const houses: House[] = [];
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)];
+  let tallLeft = 5;
 
   const tryBuilding = (x: number, z: number, faceRot: number, roadDist: number) => {
     const zone = zoneAt(x, z);
     if (zone === 'none') return false;
     if (zone === 'suburb') {
       const w = 11 + rand() * 5, d = 10 + rand() * 4;
-      const r = Math.hypot(w, d) / 2 + 2;
+      const r = Math.hypot(w, d) / 2 + 5;
       if (!isFree(x, z, r)) return false;
       const pool = rand() < 0.55;
       occAdd({ x, z, r: pool ? r + 4 : r });
@@ -454,13 +457,16 @@ function buildCity() {
     const centre = zone === 'downtown' ? 1 - dist(x, z, DOWNTOWN) / DOWNTOWN.r : 0;
     const w = zone === 'downtown' ? 18 + rand() * 8 : 15 + rand() * 7;
     const d = zone === 'downtown' ? 18 + rand() * 8 : 14 + rand() * 6;
-    const r = Math.hypot(w, d) / 2 + 2;
+    const r = Math.hypot(w, d) / 2 + 7;
     if (!isFree(x, z, r)) return false;
     occAdd({ x, z, r });
     let h: number, kind: FillerKind, palette: typeof TOWER_PALETTE;
     if (zone === 'downtown') {
-      h = Math.round(35 + centre * 90 + rand() * 45);
-      kind = rand() < 0.22 ? 'round' : 'tower';
+      // Mostly low and mid-rise; only a handful of real towers right in the centre.
+      const tall = tallLeft > 0 && centre > 0.35 && rand() < 0.3;
+      if (tall) tallLeft--;
+      h = Math.round(tall ? 45 + centre * 35 + rand() * 15 : 12 + rand() * 22);
+      kind = tall && rand() < 0.4 ? 'round' : 'tower';
       palette = TOWER_PALETTE;
     } else if (zone === 'dream') {
       h = Math.round(10 + rand() * 16);
@@ -477,7 +483,7 @@ function buildCity() {
       kind, x, z, w, d, h, style, color, y: baseY(x, z, r),
       tiers: tall ? 1 + Math.floor(rand() * 3) : 1,
       crown: tall ? pick(['antenna', 'spire', 'helipad', 'flat'] as const) : kind === 'mid' && rand() < 0.5 ? 'flat' : 'none',
-      neon: kind === 'tower' || kind === 'round' ? (rand() < 0.75 ? pick(NEONS) : null) : kind === 'dream' ? pick(NEONS) : rand() < 0.25 ? pick(NEONS) : null,
+      neon: tall || kind === 'round' ? pick(NEONS) : kind === 'tower' ? (rand() < 0.35 ? pick(NEONS) : null) : kind === 'dream' ? pick(NEONS) : rand() < 0.25 ? pick(NEONS) : null,
       rotation: faceRot,
     });
     return true;
@@ -486,12 +492,12 @@ function buildCity() {
   // 1. Frontage along every road (except hill tracks), both sides, a couple of rows deep.
   for (const road of ROADS) {
     if (road.kind === 'hill') continue;
-    for (let s = 10; s < road.length; s += 12) {
+    for (let s = 10; s < road.length; s += 16) {
       const p = roadPoint(road, s);
       const lx = p.tz, lz = -p.tx;
       const zone = zoneAt(p.x, p.z);
       // Dense downtown; elsewhere leave gaps for lawns, parks and breathing room.
-      const odds = zone === 'downtown' ? [0.95, 0.7, 0.45] : zone === 'dream' ? [0.6, 0.15, 0] : zone === 'mid' ? [0.45, 0.12, 0] : [0.4, 0.18, 0];
+      const odds = zone === 'downtown' ? [0.6, 0.2, 0] : zone === 'dream' ? [0.35, 0, 0] : zone === 'mid' ? [0.28, 0.05, 0] : [0.3, 0.08, 0];
       for (const side of [1, -1]) {
         for (const row of [0, 1, 2]) {
           const off = road.width / 2 + SIDEWALK + 13 + row * 26 + rand() * 4;
@@ -502,15 +508,6 @@ function buildCity() {
         }
       }
     }
-  }
-  // 2. Fill the downtown core so it reads as a skyline cluster.
-  for (let i = 0; i < 160; i++) {
-    const a = rand() * Math.PI * 2, rr = Math.sqrt(rand()) * DOWNTOWN.r * 0.8;
-    const x = DOWNTOWN.x + Math.cos(a) * rr, z = DOWNTOWN.z + Math.sin(a) * rr;
-    const nr = nearestRoad(x, z, 120);
-    if (nr && nr.edge < 12) continue;
-    const rot = nr ? Math.atan2(nr.road.xs[nr.i] - x, nr.road.zs[nr.i] - z) : rand() * Math.PI * 2;
-    tryBuilding(x, z, Math.round(rot / (Math.PI / 2)) * (Math.PI / 2), nr?.dist ?? 99);
   }
   return { fillers, houses };
 }
@@ -567,7 +564,7 @@ function buildGreenery() {
 }
 
 function isFreeOfLandmarks(x: number, z: number) {
-  return PLACEMENTS.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + 3) && Math.hypot(TOWN_PLAZA.x - x, TOWN_PLAZA.z - z) > TOWN_PLAZA.r;
+  return PLACEMENTS.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + 13) && Math.hypot(TOWN_PLAZA.x - x, TOWN_PLAZA.z - z) > TOWN_PLAZA.r;
 }
 
 export const GREENERY = buildGreenery();
