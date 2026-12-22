@@ -79,3 +79,78 @@ export interface MANotification {
   createdAt: string;
   seen: boolean;
 }
+
+// ---------------------------------------------------------------- Clock Tower: calendar
+
+export type CalendarSourceId = 'icloud' | 'outlook-personal' | 'outlook-uni';
+
+export interface CalendarSourceStatus {
+  id: CalendarSourceId;
+  name: string;
+  ok: boolean;
+  error: string | null;
+  /** Can MA add and delete events here? (iCloud yes, published Outlook links are read-only.) */
+  editable: boolean;
+  events: number;
+}
+
+export interface CalendarEvent {
+  /** Stable per occurrence: source uid + start. */
+  id: string;
+  title: string;
+  /** ISO date-time for timed events; YYYY-MM-DD for all-day events. */
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string | null;
+  /** Every calendar this event appears in (duplicates are merged). */
+  sources: CalendarSourceId[];
+  /** Which calendar inside the source, e.g. "Home" or "Work". */
+  calendarName: string;
+  recurring: boolean;
+  /** Present when the event can be deleted from MA (personal iCloud "Home" calendar only). */
+  href: string | null;
+}
+
+export interface CalendarResponse {
+  events: CalendarEvent[];
+  sources: CalendarSourceStatus[];
+  syncedAt: string | null;
+}
+
+export interface NewCalendarEvent {
+  title: string;
+  start: string;
+  end: string;
+  allDay?: boolean;
+}
+
+// ---------------------------------------------------------------- Clock Tower: daily plans
+
+export interface PlanPriority {
+  text: string;
+  done: boolean;
+  /** Optional time block, HH:MM local. */
+  start: string | null;
+  minutes: number | null;
+}
+
+/** When the plan was made: the morning of the day, or the evening before. */
+export type PlanMode = 'morning' | 'evening' | 'during';
+
+export interface DayPlan {
+  date: string; // YYYY-MM-DD
+  priorities: PlanPriority[];
+  wake: string; // HH:MM
+  bed: string; // HH:MM, the night before this day
+  note: string;
+  plannedAt: string | null;
+  mode: PlanMode | null;
+}
+
+export interface PlanStats {
+  /** Consecutive days (ending today or tomorrow) with a plan. */
+  streak: number;
+  /** The morning-vs-evening planning experiment: how much of each plan got done. */
+  experiment: Record<'morning' | 'evening', { days: number; completion: number | null }>;
+}

@@ -11,6 +11,8 @@
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "@ma/shared": "*",
-    "hono": "^5.0.4"
+    "hono": "^5.0.4",
+    "ical.js": "^2.2.1",
+    "tsdav": "^2.5.2"
   }
 }

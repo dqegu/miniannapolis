@@ -1,15 +1,17 @@
 import { BUILDINGS, type BuildingId } from '@ma/shared';
 import { PERSONAS } from './personas';
+import { ClockTower } from './ClockTower';
 
 export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
+  const built = id === 'clock-tower';
   const status =
     b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;
 
   return (
     <div className="panel-backdrop" onClick={onClose}>
-      <aside className={`panel district-${b.district}`} onClick={(e) => e.stopPropagation()}>
+      <aside className={`panel district-${b.district} ${built ? 'panel-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <button className="panel-close" onClick={onClose} aria-label="Close">
           ✕
         </button>
@@ -17,6 +19,12 @@ export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => 
           <div className="panel-emoji">{b.emoji}</div>
           <h2>{b.name}</h2>
         </div>
+        {built ? (
+          <div className="panel-body">
+            <p className="panel-tagline">{b.tagline}</p>
+            <ClockTower />
+          </div>
+        ) : (
         <div className="panel-body">
           <p className="panel-tagline">{b.tagline}</p>
           <span className={`chip ${b.phase === 1 ? 'chip-next' : ''}`}>{status}</span>
@@ -38,6 +46,7 @@ export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => 
             ))}
           </ul>
         </div>
+        )}
       </aside>
     </div>
   );
