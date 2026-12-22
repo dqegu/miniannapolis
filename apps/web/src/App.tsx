@@ -7,6 +7,7 @@ import { Logo } from './ui/Logo';
 import { PocketMA } from './ui/PocketMA';
 import { RadioDock, RadioProvider } from './ui/Radio';
 import { FriendsPanel } from './ui/Friends';
+import { MissionPill } from './ui/HQ';
 import type { Actor } from './city3d/Cast';
 import { fetchNotifications, markSeen } from './ui/api';
 
@@ -29,6 +30,7 @@ export function App() {
         <PocketMA onOpen={setOpen} onShowCity={() => setView('city')} />
       )}
       <RadioDock />
+      <MissionPill onOpen={() => setOpen('hq')} />
       {open && <BuildingPanel id={open} onClose={() => setOpen(null)} />}
       {friends && <FriendsPanel onClose={() => setFriends(false)} />}
     </RadioProvider>

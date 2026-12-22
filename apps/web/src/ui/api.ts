@@ -1,4 +1,4 @@
-import type { Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -72,3 +72,31 @@ export const createFriend = (f: NewFriend) => json<Friend>('/friends', { method:
 export const updateFriend = (id: string, f: Partial<NewFriend>) =>
   json<Friend>(`/friends/${id}`, { method: 'PUT', body: JSON.stringify(f) });
 export const deleteFriend = (id: string) => json<{ ok: true }>(`/friends/${id}`, { method: 'DELETE' });
+
+// ---------------------------------------------------------------- HQ
+
+export const getHQ = (date?: string) => json<HQState>(`/hq${date ? `?date=${date}` : ''}`);
+export const getSession = () => json<{ session: FocusSession | null; lastSession: FocusSession | null }>('/hq/session');
+export const startSession = (p: { missionId?: number | null; minutes: number; title?: string }) => json<FocusSession>('/hq/session', post(p));
+export const stopSession = () => json<FocusSession | null>('/hq/session', { method: 'DELETE' });
+export const createMission = (m: Partial<Mission>) => json<Mission>('/missions', post(m));
+export const updateMission = (id: number, m: Partial<Mission>) => json<Mission>(`/missions/${id}`, put(m));
+export const deleteMission = (id: number) => json<{ ok: true }>(`/missions/${id}`, { method: 'DELETE' });
+export const reorderMissions = (ids: number[]) => json<{ ok: true }>('/missions/reorder', post({ ids }));
+export const rolloverMission = (id: number, to: 'today' | 'sprint' | 'drop') => json<{ ok: true }>(`/missions/${id}/rollover`, post({ to }));
+export const saveHQSettings = (s: Partial<HQSettings>) => json<HQSettings>('/hq/settings', put(s));
+export const testShortcut = (which: 'on' | 'off') => json<{ ok: true }>('/hq/shortcut-test', post({ which }));
+export const captureText = (text: string) => json<CaptureItem>('/hq/inbox', post({ text }));
+export async function captureVoice(audio: Blob, transcript: string): Promise<CaptureItem> {
+  const r = await fetch(`${BASE}/hq/inbox/voice?text=${encodeURIComponent(transcript.slice(0, 1500))}`, {
+    method: 'POST', body: audio, headers: { 'Content-Type': audio.type || 'audio/webm' },
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `Upload failed (${r.status})`);
+  return body as CaptureItem;
+}
+export const updateCapture = (id: number, text: string) => json<{ ok: true }>(`/hq/inbox/${id}`, put({ text }));
+export const deleteCapture = (id: number) => json<{ ok: true }>(`/hq/inbox/${id}`, { method: 'DELETE' });
+export const captureToMission = (id: number) => json<Mission>(`/hq/inbox/${id}/mission`, { method: 'POST' });
+/** Audio URLs from the server are /api-relative. */
+export const apiUrl = (path: string) => path.replace(/^\/api/, BASE);

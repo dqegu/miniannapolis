@@ -452,3 +452,69 @@ export type NewFriend = Omit<Friend, 'id' | 'createdAt'>;
 
 export const SKIN_TONES = ['#f6d7c3', '#eac09f', '#d6a07a', '#b87a52', '#8a5636', '#6b3f26', '#4a2a19'];
 export const HAIR_COLOURS = ['#120d0c', '#3b2417', '#6a4126', '#b5793f', '#e8c47a', '#c0392b', '#ff7eb6', '#9b5cff'];
+
+// ---------------------------------------------------------------- HQ: missions, focus, quick capture
+
+/** Focus timer lengths offered by default, in minutes. */
+export const FOCUS_PRESETS = [25, 60, 90, 120] as const;
+
+export interface Mission {
+  id: number;
+  date: string; // YYYY-MM-DD
+  title: string;
+  goalId: number | null;
+  /** The Town Hall weekly action this came from, if any. */
+  actionId: number | null;
+  /** Index into that day's Clock Tower priorities, if it came from there. */
+  planIndex: number | null;
+  done: boolean;
+  position: number;
+  /** Minutes spent undercover on this mission. */
+  focusMinutes: number;
+  createdAt: string;
+  doneAt: string | null;
+}
+
+export interface FocusSession {
+  id: number;
+  missionId: number | null;
+  title: string;
+  minutes: number;
+  startedAt: string; // ISO
+  endsAt: string; // ISO
+  endedAt: string | null;
+  completed: boolean;
+}
+
+export interface CaptureItem {
+  id: number;
+  text: string;
+  /** URL of a recorded voice note, if any. */
+  audio: string | null;
+  createdAt: string;
+}
+
+export interface HQSettings {
+  /** Run macOS Shortcuts to switch a Focus on and off with each mission. */
+  macFocus: boolean;
+  onShortcut: string;
+  offShortcut: string;
+}
+
+export interface HQState {
+  date: string;
+  missions: Mission[];
+  /** Unfinished missions from the last week, waiting to be rolled over or dropped. */
+  leftover: Mission[];
+  /** This week's unfinished sprint actions that aren't missions today. */
+  sprintActions: WeeklyAction[];
+  goals: Array<Pick<Goal, 'id' | 'title' | 'area'>>;
+  session: FocusSession | null;
+  /** The most recently finished session (for the "mission complete" moment). */
+  lastSession: FocusSession | null;
+  inbox: CaptureItem[];
+  settings: HQSettings;
+  /** Can the server run macOS Shortcuts (it's on a Mac)? */
+  canRunShortcuts: boolean;
+  todayFocusMinutes: number;
+}

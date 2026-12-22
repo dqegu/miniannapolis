@@ -3,11 +3,12 @@ import { PERSONAS } from './personas';
 import { ClockTower } from './ClockTower';
 import { TownHall } from './TownHall';
 import { RadioStation } from './Radio';
+import { HQ } from './HQ';
 
 export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
-  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : null;
+  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : null;
   const built = !!Built;
   const status =
     b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;

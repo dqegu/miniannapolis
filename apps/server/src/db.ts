@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-const DB_PATH = resolve(process.env.MA_DB_PATH ?? new URL('../data/ma.db', import.meta.url).pathname);
+export const DB_PATH = resolve(process.env.MA_DB_PATH ?? new URL('../data/ma.db', import.meta.url).pathname);
 mkdirSync(dirname(DB_PATH), { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);

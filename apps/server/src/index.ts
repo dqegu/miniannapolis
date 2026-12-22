@@ -1,6 +1,6 @@
 import './env.ts';
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import type { DayPlan, MANotification, NewCalendarEvent, NewFriend } from '@ma/shared';
 import { db } from './db.ts';
@@ -12,6 +12,8 @@ import { draftProfile, questIsEmpty } from './quest.ts';
 import { aiErrorMessage } from './ai.ts';
 import { getRadio, setRadioPlaylist } from './radio.ts';
 import { createFriend, deleteFriend, listFriends, updateFriend } from './friends.ts';
+import { readFileSync } from 'node:fs';
+import * as hq from './hq.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -183,7 +185,59 @@ app.put('/api/reviews/:sprint/:week', async (c) =>
   c.json(th.saveReview(id(c.req.param('sprint')), id(c.req.param('week')), await c.req.json())),
 );
 
+// ---------------------------------------------------------------- HQ: missions, going undercover, quick capture
+
+const hqRoute = async (c: Context, fn: () => unknown | Promise<unknown>) => {
+  try {
+    return c.json((await fn()) ?? { ok: true });
+  } catch (e) {
+    return c.json(fail(e), 400);
+  }
+};
+app.get('/api/hq', (c) => {
+  const date = c.req.query('date');
+  return c.json(hq.hqState(date && isDate(date) ? date : undefined));
+});
+app.get('/api/hq/session', (c) => c.json(hq.sessionState()));
+app.post('/api/hq/session', async (c) => hqRoute(c, async () => hq.startSession(await c.req.json())));
+app.delete('/api/hq/session', (c) => hqRoute(c, () => hq.stopSession()));
+app.post('/api/missions', async (c) => hqRoute(c, async () => hq.createMission(await c.req.json())));
+app.post('/api/missions/reorder', async (c) => hqRoute(c, async () => hq.reorderMissions(((await c.req.json()) as { ids?: number[] }).ids ?? [])));
+app.put('/api/missions/:id', async (c) => {
+  const m = hq.updateMission(id(c.req.param('id')), await c.req.json());
+  return m ? c.json(m) : c.json({ error: 'No such mission' }, 404);
+});
+app.delete('/api/missions/:id', (c) => hqRoute(c, () => hq.deleteMission(id(c.req.param('id')))));
+app.post('/api/missions/:id/rollover', async (c) => hqRoute(c, async () => {
+  const { to } = (await c.req.json()) as { to?: string };
+  if (to !== 'today' && to !== 'sprint' && to !== 'drop') throw new Error('Roll over to today, the sprint, or drop it');
+  return hq.rollover(id(c.req.param('id')), to);
+}));
+app.put('/api/hq/settings', async (c) => hqRoute(c, async () => hq.saveSettings(await c.req.json())));
+app.post('/api/hq/shortcut-test', async (c) => hqRoute(c, async () => {
+  const { which } = (await c.req.json()) as { which?: string };
+  const s = hq.getSettings();
+  await hq.runShortcut(which === 'off' ? s.offShortcut : s.onShortcut);
+}));
+app.get('/api/hq/inbox', (c) => c.json(hq.listInbox()));
+app.post('/api/hq/inbox', async (c) => hqRoute(c, async () => hq.captureText(((await c.req.json()) as { text?: string }).text)));
+app.post('/api/hq/inbox/voice', async (c) => hqRoute(c, async () => {
+  const buf = new Uint8Array(await c.req.arrayBuffer());
+  return hq.captureVoice(buf, c.req.header('content-type') ?? '', c.req.query('text') ?? '');
+}));
+app.put('/api/hq/inbox/:id', async (c) => hqRoute(c, async () => hq.updateCapture(id(c.req.param('id')), ((await c.req.json()) as { text?: string }).text)));
+app.delete('/api/hq/inbox/:id', (c) => hqRoute(c, () => hq.deleteCapture(id(c.req.param('id')))));
+app.post('/api/hq/inbox/:id/mission', (c) => hqRoute(c, () => hq.captureToMission(id(c.req.param('id')))));
+app.get('/api/hq/voice/:file', (c) => {
+  const p = hq.voicePath(c.req.param('file'));
+  if (!p) return c.json({ error: 'Not found' }, 404);
+  const ext = p.split('.').pop();
+  const type = ext === 'm4a' ? 'audio/mp4' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : 'audio/webm';
+  return c.body(readFileSync(p), 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
+});
+
 startCalendarSync();
+hq.resumeSessions();
 
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`MiniAnnapolis server on http://localhost:${port}`));

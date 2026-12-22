@@ -10,7 +10,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   hq: {
     role: 'Agent Anna',
     greeting: 'Your missions for today, should you choose to accept them.',
-    coming: ["Today's top 3 missions", 'Quick capture by voice or text', 'Focus mode — going undercover'],
+    coming: ["Today's missions with your top 3 starred", 'Quick capture by voice or text', 'Going undercover: focus timer that switches on your Mac and iPhone Focus'],
   },
   'town-hall': {
     role: 'Mayor Anna',
