@@ -20,7 +20,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   'news-studio': {
     role: 'Anchor Anna',
     greeting: "Good morning, MiniAnnapolis! Here's what's happening in your world.",
-    coming: ['Ready by 05:55 on your phone', 'Your day, projects and wins', 'UK & world, AI and comp-neuro news', 'Dispatch from the Future'],
+    coming: ['A fresh audio broadcast every morning', 'Your day, projects and wins', 'UK & world, AI and comp-neuro news', 'Dispatch from the Future', 'Thumbs up or down to tune the stories'],
   },
   radio: {
     role: 'DJ Anna',

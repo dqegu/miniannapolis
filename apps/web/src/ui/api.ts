@@ -1,4 +1,4 @@
-import type { CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -100,3 +100,20 @@ export const deleteCapture = (id: number) => json<{ ok: true }>(`/hq/inbox/${id}
 export const captureToMission = (id: number) => json<Mission>(`/hq/inbox/${id}/mission`, { method: 'POST' });
 /** Audio URLs from the server are /api-relative. */
 export const apiUrl = (path: string) => path.replace(/^\/api/, BASE);
+
+// ---------------------------------------------------------------- News Studio
+
+export const getNews = () => json<NewsState>('/news');
+export const getNewsEpisode = (date: string) => json<NewsEpisode>(`/news/${date}`);
+export const generateNews = () => json<NewsEpisode>('/news/generate', { method: 'POST' });
+export const saveNewsSettings = (s: Partial<NewsSettings> & { placeName?: string }) => json<NewsSettings>('/news/settings', put(s));
+export const previewNewsVoice = (p: { engine: 'anna' | 'mac'; voice?: string; rate?: number }) => json<{ audio: string }>('/news/preview', post(p));
+export const voteNews = (storyId: string, vote: 1 | -1 | 0) => json<{ ok: true }>('/news/vote', post({ storyId, vote }));
+export async function saveVoiceSample(wav: Blob, text: string) {
+  const r = await fetch(`${BASE}/voice/sample?text=${encodeURIComponent(text)}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `Upload failed (${r.status})`);
+  return body as { refText: string; recordedAt: string; durationSec: number };
+}
+export const deleteVoiceSample = () => json<{ ok: true }>('/voice/sample', { method: 'DELETE' });
+export const voiceSampleUrl = () => `${BASE}/voice/sample?t=${Date.now()}`;

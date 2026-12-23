@@ -518,3 +518,85 @@ export interface HQState {
   canRunShortcuts: boolean;
   todayFocusMinutes: number;
 }
+
+// ---------------------------------------------------------------- News Studio: MiniAnnapolis News
+
+export type NewsSegmentId = 'morning' | 'day' | 'projects' | 'headlines' | 'science' | 'future' | 'affirmation';
+
+export interface NewsStory {
+  id: string;
+  headline: string;
+  source: string;
+  url: string | null;
+  /** What Anchor Anna says about it. */
+  spoken: string;
+  /** Anna's thumbs: 1 up, -1 down, 0 none. */
+  vote: 1 | -1 | 0;
+}
+
+export interface NewsSegment {
+  id: NewsSegmentId;
+  title: string;
+  /** Spoken before the stories (or the whole segment when it has none). */
+  intro: string;
+  stories: NewsStory[];
+}
+
+export type NewsStage = 'gathering' | 'writing' | 'recording' | 'mixing';
+
+export interface NewsExtras {
+  uk: NewsStory[];
+  world: NewsStory[];
+  science: NewsStory[];
+}
+
+/** Who reads the news: Anna's own cloned voice, or a built-in Mac voice. */
+export type NewsEngine = 'anna' | 'mac';
+
+export interface NewsEpisode {
+  date: string; // YYYY-MM-DD
+  status: 'generating' | 'ready' | 'failed';
+  stage: NewsStage | null;
+  /** While recording: chunks done of total. */
+  progress: { done: number; of: number } | null;
+  segments: NewsSegment[];
+  /** Everything else from this morning's feeds, for reading. */
+  extras: NewsExtras;
+  /** /api-relative URL of the audio, when ready. */
+  audio: string | null;
+  durationSec: number | null;
+  voice: string | null;
+  createdAt: string;
+  error: string | null;
+}
+
+export interface NewsSettings {
+  /** Make the broadcast automatically each morning. */
+  auto: boolean;
+  /** When to start making it, HH:MM (ready about 25 minutes later). */
+  time: string;
+  /** Target length in minutes. */
+  minutes: number;
+  engine: NewsEngine;
+  /** macOS voice name (when engine is 'mac'). */
+  voice: string;
+  /** Quiet background music under the broadcast. */
+  music: boolean;
+  /** Words per minute. */
+  rate: number;
+  /** Where the weather is for. */
+  place: { name: string; lat: number; lon: number };
+}
+
+export interface NewsState {
+  today: NewsEpisode | null;
+  recent: Array<Pick<NewsEpisode, 'date' | 'durationSec' | 'status'>>;
+  settings: NewsSettings;
+  /** English voices installed on the Mac. */
+  voices: string[];
+  aiReady: boolean;
+  /** Can the server make audio (it's on a Mac)? */
+  canSpeak: boolean;
+  /** Anna's own voice: is the engine installed, and has she recorded a sample? */
+  ownVoice: { installed: boolean; sample: { refText: string; recordedAt: string; durationSec: number } | null };
+}

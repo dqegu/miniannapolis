@@ -14,6 +14,8 @@ import { getRadio, setRadioPlaylist } from './radio.ts';
 import { createFriend, deleteFriend, listFriends, updateFriend } from './friends.ts';
 import { readFileSync } from 'node:fs';
 import * as hq from './hq.ts';
+import * as news from './news.ts';
+import * as voice from './voice.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -236,8 +238,52 @@ app.get('/api/hq/voice/:file', (c) => {
   return c.body(readFileSync(p), 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
 });
 
+// ---------------------------------------------------------------- News Studio
+
+app.get('/api/news', async (c) => c.json(await news.newsState()));
+app.get('/api/news/:date', (c) => {
+  const date = c.req.param('date');
+  if (!isDate(date)) return c.json({ error: 'Bad date' }, 400);
+  const e = news.getEpisode(date);
+  return e ? c.json(e) : c.json({ error: 'No broadcast for that day' }, 404);
+});
+app.post('/api/news/generate', (c) => hqRoute(c, () => news.generate()));
+app.put('/api/news/settings', async (c) => hqRoute(c, async () => news.saveSettings(await c.req.json())));
+app.post('/api/news/preview', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json()) as { engine?: 'anna' | 'mac'; voice?: string; rate?: number };
+  return { audio: await news.previewVoice({ engine: b.engine, voice: b.voice, rate: Number(b.rate) || undefined }) };
+}));
+app.post('/api/news/vote', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json()) as { storyId?: string; vote?: number };
+  news.vote(String(b.storyId ?? ''), Number(b.vote));
+}));
+app.post('/api/voice/sample', async (c) => hqRoute(c, async () => {
+  const buf = new Uint8Array(await c.req.arrayBuffer());
+  if (buf.byteLength > 20 * 1024 * 1024) throw new Error('That recording is too long');
+  return voice.saveSample(buf, c.req.query('text') ?? '');
+}));
+app.delete('/api/voice/sample', (c) => hqRoute(c, () => voice.deleteSample()));
+app.get('/api/voice/sample', (c) => {
+  if (!voice.getProfile()) return c.json({ error: 'No sample yet' }, 404);
+  return c.body(readFileSync(voice.SAMPLE), 200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' });
+});
+app.get('/api/news/audio/:file', (c) => {
+  const p = news.audioPath(c.req.param('file'));
+  if (!p) return c.json({ error: 'Not found' }, 404);
+  const buf = readFileSync(p);
+  // Support range requests so phones can seek and play in the background.
+  const range = /bytes=(\d*)-(\d*)/.exec(c.req.header('range') ?? '');
+  if (range) {
+    const start = range[1] ? Number(range[1]) : 0;
+    const end = range[2] ? Math.min(Number(range[2]), buf.length - 1) : buf.length - 1;
+    return c.body(buf.subarray(start, end + 1), 206, { 'Content-Type': 'audio/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${buf.length}`, 'Content-Length': String(end - start + 1) });
+  }
+  return c.body(buf, 200, { 'Content-Type': 'audio/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(buf.length) });
+});
+
 startCalendarSync();
 hq.resumeSessions();
+news.startNewsSchedule();
 
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`MiniAnnapolis server on http://localhost:${port}`));
