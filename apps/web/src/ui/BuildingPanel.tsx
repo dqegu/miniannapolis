@@ -5,11 +5,12 @@ import { TownHall } from './TownHall';
 import { RadioStation } from './Radio';
 import { HQ } from './HQ';
 import { NewsStudio } from './NewsStudio';
+import { Bedroom } from './Bedroom';
 
 export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
-  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : null;
+  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : null;
   const built = !!Built;
   const status =
     b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;

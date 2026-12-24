@@ -1,13 +1,12 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { LIFE_AREAS, type NewsEngine, type NewsExtras, type NewsStory, type NewsEpisode, type NewsSegment, type NewsSegmentId, type NewsSettings, type NewsStage, type NewsState } from '@ma/shared';
 import { MODEL, aiReady, claude } from './ai.ts';
-import { assembleVoice, mix, readWav, toMono, trimSilence, writeWav, type VoicePiece } from './audio.ts';
-import { cloneInstalled, cloneReady, cloneSpeak, getProfile as getVoiceProfile } from './voice.ts';
-import { rmSync } from 'node:fs';
+import { clean, renderSpeech, sentences, type Line } from './render.ts';
+import { cloneInstalled, cloneReady, getProfile as getVoiceProfile } from './voice.ts';
 import { getCalendar } from './calendar/sync.ts';
 import { db, DB_PATH } from './db.ts';
 import { hqState } from './hq.ts';
@@ -94,7 +93,7 @@ export async function listVoices(): Promise<string[]> {
 }
 
 /** Match a saved voice name to an installed one ("Samantha" also matches "Samantha (English (US))"). */
-async function resolveVoice(name: string): Promise<string> {
+export async function resolveVoice(name: string): Promise<string> {
   const voices = await listVoices();
   return voices.find((v) => v === name) ?? voices.find((v) => v.startsWith(`${name} (`)) ?? voices.find((v) => /^Samantha\b/.test(v)) ?? voices[0] ?? name;
 }
@@ -373,23 +372,6 @@ async function writeScript(date: string, s: NewsSettings): Promise<{ segments: N
 
 // ---------------------------------------------------------------- recording: voice pieces → music → m4a
 
-/** Speakable text: strip anything `say` would treat as a command, links and markdown. */
-const clean = (t: string) => t.replace(/\[\[|\]\]/g, ' ').replace(/https?:\/\/\S+/g, '').replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
-
-/** Split long text at sentence ends into pieces the voice model handles well. */
-function sentences(text: string, max = 320): string[] {
-  const parts = text.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) ?? [text];
-  const out: string[] = [];
-  let cur = '';
-  for (const p of parts) {
-    if (cur && (cur + p).length > max) { out.push(cur.trim()); cur = ''; }
-    cur += p;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-interface Line { text: string; gapAfter: number }
 function scriptLines(segs: NewsSegment[]): Line[] {
   const lines: Line[] = [];
   segs.forEach((s, si) => {
@@ -407,43 +389,10 @@ function scriptLines(segs: NewsSegment[]): Line[] {
   return lines;
 }
 
-const SR = 44100;
-
-async function speakLines(lines: Line[], s: NewsSettings, engine: NewsEngine, workDir: string, onProgress: (done: number, of: number) => void): Promise<VoicePiece[]> {
-  let files: string[];
-  if (engine === 'anna') {
-    files = await cloneSpeak(lines.map((l) => l.text), workDir, onProgress);
-  } else {
-    const voice = await resolveVoice(s.voice);
-    files = [];
-    for (let i = 0; i < lines.length; i++) {
-      const f = join(workDir, `${String(i).padStart(3, '0')}.wav`);
-      writeFileSync(`${f}.txt`, lines[i].text);
-      await run('/usr/bin/say', ['-v', voice, '-r', String(s.rate), '--file-format=WAVE', '--data-format=LEI16@24000', '-f', `${f}.txt`, '-o', f], { timeout: 5 * 60_000 });
-      files.push(f);
-      onProgress(i + 1, lines.length);
-    }
-  }
-  return files.map((f, i) => ({ audio: trimSilence(toMono(readWav(f), SR), SR), gapAfter: lines[i].gapAfter }));
-}
-
 /** Record the lines and write the finished m4a; returns its length in seconds. */
 async function record(lines: Line[], s: NewsSettings, engine: NewsEngine, file: string, seed: number, onProgress: (done: number, of: number) => void, onMixing?: () => void): Promise<number> {
-  mkdirSync(AUDIO_DIR, { recursive: true });
-  const work = join(AUDIO_DIR, `.work-${process.pid}-${Date.now()}`);
-  mkdirSync(work, { recursive: true });
-  try {
-    const pieces = await speakLines(lines, s, engine, work, onProgress);
-    onMixing?.();
-    const intro = s.music ? 4.5 : 0.3;
-    const voice = assembleVoice(pieces, SR, intro);
-    const out = mix(voice, SR, { music: s.music, seed, intro, outro: s.music ? 7 : 0.5 });
-    writeWav(join(work, 'mix.wav'), out);
-    await run('/usr/bin/afconvert', ['-f', 'm4af', '-d', 'aac', '-b', s.music ? '128000' : '64000', join(work, 'mix.wav'), join(AUDIO_DIR, file)], { timeout: 5 * 60_000 });
-    return out.ch[0].length / SR;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  const macVoice = engine === 'mac' ? await resolveVoice(s.voice) : '';
+  return renderSpeech({ lines, engine, macVoice, rate: s.rate, music: s.music, style: 'news', seed, dir: AUDIO_DIR, file, onProgress, onMixing });
 }
 
 /** Which voice reads: Anna's own if chosen and ready, else the Mac voice. */

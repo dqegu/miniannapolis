@@ -30,7 +30,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   bedroom: {
     role: 'Dreamer Anna',
     greeting: 'Fall asleep in the feeling of the wish fulfilled.',
-    coming: ['Day review + revision', 'Affirmations in your anchor voice', 'Sleep visualisation scenes', 'Bedtime target for the 6am wake-up'],
+    coming: ['Day review + revision, with an optional journal', 'Sleep visualisations in your own voice', 'Bedtime for the 6am wake-up, with Sleep Focus on Mac & iPhone'],
   },
   'post-office': {
     role: 'Postmistress Anna',

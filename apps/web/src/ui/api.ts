@@ -1,4 +1,4 @@
-import type { NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -117,3 +117,16 @@ export async function saveVoiceSample(wav: Blob, text: string) {
 }
 export const deleteVoiceSample = () => json<{ ok: true }>('/voice/sample', { method: 'DELETE' });
 export const voiceSampleUrl = () => `${BASE}/voice/sample?t=${Date.now()}`;
+
+// ---------------------------------------------------------------- Bedroom
+
+export const getBedroom = () => json<BedroomState>('/bedroom');
+export const saveDayReview = (date: string, p: { rating?: number | null; answers?: ReviewAnswer[]; journal?: string; done?: boolean }) => json<DayReview>(`/bedroom/review/${date}`, put(p));
+export const reflectOnDay = (date: string) => json<DayReview>(`/bedroom/review/${date}/reflect`, { method: 'POST' });
+export const moveToTomorrow = (date: string, id: number) => json<{ ok: true }>(`/bedroom/review/${date}/move/${id}`, { method: 'POST' });
+export const makeVisualisation = (theme?: string) => json<SleepVisualisation>('/bedroom/visualisation', post({ theme }));
+export const getVisualisation = (date: string) => json<SleepVisualisation>(`/bedroom/visualisation/${date}`);
+export const saveBedroomSettings = (s: Partial<BedroomSettings>) => json<BedroomSettings>('/bedroom/settings', put(s));
+export const goToBed = () => json<{ ok: true }>('/bedroom/in-bed', { method: 'POST' });
+export const undoBed = () => json<{ ok: true }>('/bedroom/in-bed', { method: 'DELETE' });
+export const testSleepShortcut = (which: 'on' | 'off') => json<{ ok: true }>(`/bedroom/shortcut/${which}`, { method: 'POST' });

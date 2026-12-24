@@ -8,6 +8,7 @@ import { PocketMA } from './ui/PocketMA';
 import { RadioDock, RadioProvider } from './ui/Radio';
 import { FriendsPanel } from './ui/Friends';
 import { MissionPill } from './ui/HQ';
+import { BedtimePill } from './ui/Bedroom';
 import type { Actor } from './city3d/Cast';
 import { fetchNotifications, markSeen } from './ui/api';
 
@@ -31,6 +32,7 @@ export function App() {
       )}
       <RadioDock />
       <MissionPill onOpen={() => setOpen('hq')} />
+      <BedtimePill onOpen={() => setOpen('bedroom')} />
       {open && <BuildingPanel id={open} onClose={() => setOpen(null)} />}
       {friends && <FriendsPanel onClose={() => setFriends(false)} />}
     </RadioProvider>
@@ -57,7 +59,7 @@ function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) =>
     let alive = true;
     const h = new Date().getHours();
     setBanners([h < 12 ? 'Good morning, Anna! ☀️' : h < 18 ? 'Good afternoon, Anna! 💖' : 'Good evening, Anna! 🌙']);
-    fetchNotifications().then((list) => {
+    const pull = () => fetchNotifications().then((list) => {
       if (!alive) return;
       for (const n of list) {
         if (n.kind === 'plane') {
@@ -79,10 +81,14 @@ function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) =>
         }
       }
     });
+    pull();
+    // Keep listening while the city is open (wind-down nudges, a broadcast becoming ready).
+    const poll = setInterval(pull, 60_000);
     const t = setInterval(() => setClock(new Date()), 30_000);
     return () => {
       alive = false;
       clearInterval(t);
+      clearInterval(poll);
     };
   }, [onOpen]);
 

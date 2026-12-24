@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import * as hq from './hq.ts';
 import * as news from './news.ts';
 import * as voice from './voice.ts';
+import * as bedroom from './bedroom.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -267,11 +268,10 @@ app.get('/api/voice/sample', (c) => {
   if (!voice.getProfile()) return c.json({ error: 'No sample yet' }, 404);
   return c.body(readFileSync(voice.SAMPLE), 200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' });
 });
-app.get('/api/news/audio/:file', (c) => {
-  const p = news.audioPath(c.req.param('file'));
+/** Serve an m4a with range support, so phones can seek and play in the background. */
+const sendAudio = (c: Context, p: string | null) => {
   if (!p) return c.json({ error: 'Not found' }, 404);
   const buf = readFileSync(p);
-  // Support range requests so phones can seek and play in the background.
   const range = /bytes=(\d*)-(\d*)/.exec(c.req.header('range') ?? '');
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
@@ -279,11 +279,46 @@ app.get('/api/news/audio/:file', (c) => {
     return c.body(buf.subarray(start, end + 1), 206, { 'Content-Type': 'audio/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${buf.length}`, 'Content-Length': String(end - start + 1) });
   }
   return c.body(buf, 200, { 'Content-Type': 'audio/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(buf.length) });
+};
+app.get('/api/news/audio/:file', (c) => sendAudio(c, news.audioPath(c.req.param('file'))));
+
+// ---------------------------------------------------------------- Bedroom
+
+app.get('/api/bedroom', (c) => c.json(bedroom.bedroomState()));
+app.put('/api/bedroom/review/:date', async (c) => hqRoute(c, async () => {
+  const date = c.req.param('date');
+  if (!isDate(date)) throw new Error('Bad date');
+  return bedroom.saveReview(date, await c.req.json());
+}));
+app.post('/api/bedroom/review/:date/reflect', (c) => hqRoute(c, () => {
+  const date = c.req.param('date');
+  if (!isDate(date)) throw new Error('Bad date');
+  return bedroom.reflect(date);
+}));
+app.post('/api/bedroom/review/:date/move/:id', (c) => hqRoute(c, () => {
+  const date = c.req.param('date');
+  if (!isDate(date)) throw new Error('Bad date');
+  bedroom.moveToTomorrow(date, Number(c.req.param('id')));
+}));
+app.post('/api/bedroom/visualisation', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json().catch(() => ({}))) as { theme?: string };
+  return bedroom.generateVisualisation(undefined, typeof b.theme === 'string' ? b.theme : undefined);
+}));
+app.get('/api/bedroom/visualisation/:date', (c) => {
+  const date = c.req.param('date');
+  const v = isDate(date) ? bedroom.getVisualisation(date) : null;
+  return v ? c.json(v) : c.json({ error: 'Not found' }, 404);
 });
+app.put('/api/bedroom/settings', async (c) => hqRoute(c, async () => bedroom.saveSettings(await c.req.json())));
+app.post('/api/bedroom/in-bed', (c) => hqRoute(c, () => bedroom.inBed()));
+app.delete('/api/bedroom/in-bed', (c) => hqRoute(c, () => bedroom.undoInBed()));
+app.post('/api/bedroom/shortcut/:which', (c) => hqRoute(c, () => bedroom.testShortcut(c.req.param('which') === 'off' ? 'off' : 'on')));
+app.get('/api/bedroom/audio/:file', (c) => sendAudio(c, bedroom.audioPath(c.req.param('file'))));
 
 startCalendarSync();
 hq.resumeSessions();
 news.startNewsSchedule();
+bedroom.startBedroomSchedule();
 
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`MiniAnnapolis server on http://localhost:${port}`));

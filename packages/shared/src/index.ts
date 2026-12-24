@@ -47,7 +47,7 @@ export const BUILDINGS: Record<BuildingId, BuildingInfo> = {
   'town-hall': { id: 'town-hall', name: 'Town Hall', emoji: '🏛️', district: 'productivity', phase: 1, tagline: 'Dream life, goals and 12-week sprints', onPhone: false },
   'news-studio': { id: 'news-studio', name: 'News Studio', emoji: '📺', district: 'productivity', phase: 1, tagline: 'MiniAnnapolis News, every morning at 05:55', onPhone: true },
   radio: { id: 'radio', name: 'Radio Station', emoji: '📻', district: 'productivity', phase: 1, tagline: 'MA FM: your Spotify playlist, or 90s and 2000s movie songs', onPhone: true },
-  bedroom: { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', district: 'manifestation', phase: 1, tagline: 'Revision, affirmations and sleep visualisation', onPhone: true },
+  bedroom: { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', district: 'manifestation', phase: 1, tagline: 'Day review, sleep visualisation and bedtime', onPhone: true },
   'post-office': { id: 'post-office', name: 'Post Office', emoji: '📮', district: 'productivity', phase: 2, tagline: 'Email triage and people to reply to', onPhone: true },
   restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Meal prep plans, recipes and freezer', onPhone: false },
   market: { id: 'market', name: 'Market', emoji: '🛒', district: 'productivity', phase: 2, tagline: 'Shopping list minus what you have', onPhone: true },
@@ -599,4 +599,95 @@ export interface NewsState {
   canSpeak: boolean;
   /** Anna's own voice: is the engine installed, and has she recorded a sample? */
   ownVoice: { installed: boolean; sample: { refText: string; recordedAt: string; durationSec: number } | null };
+}
+
+// ---------------------------------------------------------------- Bedroom: day review, sleep visualisation, bedtime
+
+export interface ReviewAnswer {
+  /** Which guided prompt this answers. */
+  id: 'proud' | 'change' | 'tomorrow';
+  text: string;
+}
+
+export interface DayReview {
+  date: string; // the day being reviewed, YYYY-MM-DD
+  /** 1–5, or null before she rates it. */
+  rating: number | null;
+  answers: ReviewAnswer[];
+  /** Free journal, optional. */
+  journal: string;
+  /** Claude's short reflection on the journal, when she asks for one. */
+  reflection: string | null;
+  /** Set when she finishes the guided review. */
+  doneAt: string | null;
+}
+
+export type SleepStage = 'writing' | 'recording' | 'mixing';
+
+export interface SleepVisualisation {
+  date: string; // the night it's for
+  status: 'generating' | 'ready' | 'failed';
+  stage: SleepStage | null;
+  progress: { done: number; of: number } | null;
+  /** What tonight's scene is about (a goal or a dream-life area). */
+  theme: string;
+  title: string;
+  /** The script, paragraph by paragraph. */
+  paragraphs: string[];
+  audio: string | null;
+  durationSec: number | null;
+  voice: string | null;
+  createdAt: string;
+  error: string | null;
+}
+
+export interface BedroomSettings {
+  /** Wake-up time, HH:MM. */
+  wake: string;
+  /** Hours of sleep to aim for; bedtime = wake − this. */
+  sleepHours: number;
+  /** Minutes before bedtime that wind-down starts. */
+  windDownMinutes: number;
+  /** Remind her when wind-down starts. */
+  nudge: boolean;
+  /** Turn on a Sleep Focus through Shortcuts at wind-down, off at wake. */
+  sleepFocus: boolean;
+  onShortcut: string;
+  offShortcut: string;
+  /** Make tonight's visualisation automatically at wind-down. */
+  autoVisualise: boolean;
+  /** Spoken length in minutes (the music carries on a little after). */
+  minutes: number;
+  engine: NewsEngine;
+  music: boolean;
+}
+
+export interface BedroomState {
+  /** Today's date, and the evening being reviewed. */
+  date: string;
+  review: DayReview;
+  /** The day's missions, for the review. */
+  missions: Mission[];
+  focusMinutes: number;
+  visualisation: SleepVisualisation | null;
+  /** Earlier visualisations that are still on disk. */
+  recent: Array<Pick<SleepVisualisation, 'date' | 'title' | 'durationSec'>>;
+  /** Goals and dream-life areas she can pick tonight's scene from. */
+  themes: string[];
+  settings: BedroomSettings;
+  /** Derived from settings, HH:MM. */
+  bedtime: string;
+  windDown: string;
+  /** Is it wind-down time right now? */
+  windingDown: boolean;
+  /** When she said she went to bed tonight (ISO), if she has. */
+  inBedAt: string | null;
+  /** Nights in a row in bed by bedtime (15 min grace). */
+  streak: number;
+  /** The last 7 nights: in bed on time, late, or not logged. */
+  week: Array<{ night: string; status: 'on-time' | 'late' | 'none' }>;
+  aiReady: boolean;
+  canSpeak: boolean;
+  canRunShortcuts: boolean;
+  ownVoice: { installed: boolean; ready: boolean };
 }

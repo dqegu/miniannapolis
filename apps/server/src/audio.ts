@@ -259,22 +259,127 @@ export function musicBed(seconds: number, sr: number, seed: number): [Float32Arr
   return [L, R];
 }
 
+// ---------------------------------------------------------------- the sleep bed
+
+/**
+ * Ambient music for falling asleep: slow, soft sine pads that change chord every ~9 seconds,
+ * a low drone, a breath of filtered "ocean" noise and the odd far-off bell, in a big reverb.
+ * It grows darker (lower cutoff) as it goes. Written to use little memory: two buffers only.
+ */
+export function sleepBed(seconds: number, sr: number, seed: number): [Float32Array, Float32Array] {
+  const rand = rng(seed * 7 + 3);
+  const prog = PROGRESSIONS[Math.floor(rand() * PROGRESSIONS.length)].map((c) => c.map((m) => m - 12));
+  const chordLen = 8 + rand() * 2; // seconds per chord
+  const n = Math.ceil(seconds * sr);
+  const L = new Float32Array(n), R = new Float32Array(n);
+  const fade = 3.5; // attack and release of each chord, seconds
+  const chords = Math.ceil(seconds / chordLen) + 1;
+
+  for (let c = 0; c < chords; c++) {
+    const chord = prog[c % prog.length];
+    const t0 = c * chordLen;
+    const i0 = Math.round(t0 * sr), i1 = Math.min(n, Math.round((t0 + chordLen + fade) * sr));
+    if (i0 >= n) break;
+    // pads: two slowly beating sines per note, one octave up from the voicing
+    chord.slice(1).forEach((note, k) => {
+      const f = mtof(note + 12);
+      const beat = 0.15 + rand() * 0.25; // Hz between the pair
+      const pan = k % 2 ? 0.35 : 0.65;
+      const amp = 0.05 / (1 + k * 0.25);
+      for (let i = i0; i < i1; i++) {
+        const t = (i - i0) / sr;
+        const env = Math.min(1, t / fade) * Math.min(1, Math.max(0, (chordLen + fade - t) / fade));
+        const v = (Math.sin(2 * Math.PI * f * t) + Math.sin(2 * Math.PI * (f + beat) * t) * 0.8) * env * env * amp;
+        L[i] += v * (1 - pan) * 1.6;
+        R[i] += v * pan * 1.6;
+      }
+    });
+    // a far-off bell, now and then
+    if (rand() < 0.55) {
+      const note = chord[1 + Math.floor(rand() * (chord.length - 1))] + 36;
+      const f = mtof(note);
+      const at = Math.round((t0 + 1 + rand() * (chordLen - 2)) * sr);
+      const pan = 0.2 + rand() * 0.6;
+      const end = Math.min(n, at + Math.round(6 * sr));
+      for (let i = at; i < end; i++) {
+        const x = (i - at) / sr;
+        const v = Math.sin(2 * Math.PI * f * x + 0.8 * Math.exp(-x * 2) * Math.sin(2 * Math.PI * f * 2.01 * x)) * Math.exp(-x * 0.9) * Math.min(1, x * 200) * 0.018;
+        L[i] += v * (1 - pan); R[i] += v * pan;
+      }
+    }
+  }
+
+  // drone on the progression's first root, breathing slowly
+  const droneF = mtof(prog[0][0]);
+  // "ocean": brown-ish noise through a lowpass, swelling every ~11 seconds
+  let brown = 0, oc = 0;
+  const ocA = 1 - Math.exp((-2 * Math.PI * 350) / sr);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const d = Math.sin(2 * Math.PI * droneF * t) * (0.035 + 0.01 * Math.sin(2 * Math.PI * 0.03 * t));
+    brown = brown * 0.995 + (rand() * 2 - 1) * 0.05;
+    oc += ocA * (brown - oc);
+    const swell = 0.5 + 0.5 * Math.sin(2 * Math.PI * (1 / 11) * t - Math.PI / 2);
+    const w = oc * 0.25 * (0.3 + 0.7 * swell);
+    L[i] += d + w; R[i] += d + w * 0.9;
+  }
+
+  // darken over time, then a big streaming reverb (in place)
+  const lp = [0, 0, 0, 0];
+  const mk = (ds: number[], off: number) => ds.map((d) => ({ buf: new Float32Array(Math.round(((d + off) * sr) / 44100 * 1.6)), i: 0, lp: 0 }));
+  const sides = [0, 31].map((off) => ({ combs: mk([1557, 1617, 1491, 1422], off), aps: mk([225, 556], off / 4) }));
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    const cut = 2400 - 1700 * p;
+    const a = 1 - Math.exp((-2 * Math.PI * cut) / sr);
+    lp[0] += a * (L[i] - lp[0]); lp[1] += a * (lp[0] - lp[1]);
+    lp[2] += a * (R[i] - lp[2]); lp[3] += a * (lp[2] - lp[3]);
+    const dry = [lp[1], lp[3]];
+    for (let ch = 0; ch < 2; ch++) {
+      const { combs, aps } = sides[ch];
+      let s = 0;
+      for (const c of combs) {
+        const y = c.buf[c.i];
+        c.lp = y * 0.6 + c.lp * 0.4;
+        c.buf[c.i] = dry[ch] * 0.3 + c.lp * 0.88;
+        c.i = (c.i + 1) % c.buf.length;
+        s += y;
+      }
+      for (const ap of aps) {
+        const y = ap.buf[ap.i];
+        ap.buf[ap.i] = s + y * 0.5;
+        ap.i = (ap.i + 1) % ap.buf.length;
+        s = y - s * 0.5;
+      }
+      const out = dry[ch] * 0.75 + s * 0.45;
+      if (ch === 0) L[i] = out; else R[i] = out;
+    }
+  }
+
+  let peak = 0;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+  if (peak > 0) for (let i = 0; i < n; i++) { L[i] /= peak; R[i] /= peak; }
+  return [L, R];
+}
+
 // ---------------------------------------------------------------- the mix
 
 /**
  * Put the voice over the bed. The music sits quietly under speech, lifts a little in the pauses,
  * plays up front for the intro, and swells then fades at the end.
  */
-export function mix(voice: Float32Array, sr: number, opts: { music: boolean; seed: number; intro: number; outro: number }): Pcm {
+export function mix(voice: Float32Array, sr: number, opts: { music: boolean; seed: number; intro: number; outro: number; style?: 'news' | 'sleep' }): Pcm {
   const n = voice.length + Math.round(opts.outro * sr);
   const L = new Float32Array(n), R = new Float32Array(n);
   for (let i = 0; i < voice.length; i++) { L[i] = voice[i]; R[i] = voice[i]; }
   if (!opts.music) return { sr, ch: [L, R] };
 
-  const [mL, mR] = musicBed(n / sr, sr, opts.seed);
-  // Speech envelope (10 ms frames) for ducking.
+  const sleep = opts.style === 'sleep';
+  const [mL, mR] = sleep ? sleepBed(n / sr, sr, opts.seed) : musicBed(n / sr, sr, opts.seed);
+  // Speech envelope (10 ms frames) for ducking. The sleep bed is soft already, so it ducks less.
   const frame = Math.round(sr / 100);
-  const UNDER = 0.075, GAP = 0.16, OPEN = 0.32;
+  const [UNDER, GAP, OPEN] = sleep ? [0.15, 0.22, 0.3] : [0.075, 0.16, 0.32];
+  const fadeOut = sleep ? Math.min(90, opts.outro * 0.7) : 4;
   let g = OPEN, quiet = 0;
   let speechEnd = 0;
   for (let i = voice.length - 1; i >= 0; i--) if (Math.abs(voice[i]) > 0.02) { speechEnd = i; break; }
@@ -290,7 +395,7 @@ export function mix(voice: Float32Array, sr: number, opts: { music: boolean; see
     const target = intro || outro ? OPEN : quiet > 0.45 ? GAP : UNDER;
     for (let i = f0; i < f1; i++) {
       g += (target - g) * (target < g ? attack : release);
-      const m = g * Math.min(1, i / (1.5 * sr)) * Math.min(1, (n - i) / (4 * sr));
+      const m = g * Math.min(1, i / ((sleep ? 6 : 1.5) * sr)) * Math.min(1, (n - i) / (fadeOut * sr));
       L[i] += mL[i] * m;
       R[i] += mR[i] * m;
     }
