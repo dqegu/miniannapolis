@@ -691,3 +691,99 @@ export interface BedroomState {
   canRunShortcuts: boolean;
   ownVoice: { installed: boolean; ready: boolean };
 }
+
+// ---------------------------------------------------------------- Routines (🔔 panel)
+
+export type RoutineId = 'morning' | 'winddown' | 'weekly';
+
+/** Things MA can tick for you when you do them in the app. */
+export type RoutineAuto = 'broadcast' | 'plan-today' | 'review' | 'journal' | 'plan-tomorrow' | 'visualisation' | 'in-bed' | 'week-review' | 'plan-week' | 'inbox-zero';
+
+export const ROUTINE_AUTO_LABELS: Record<RoutineAuto, string> = {
+  broadcast: 'when you play the morning broadcast',
+  'plan-today': 'when you plan today at the Clock Tower',
+  review: 'when you finish the day review in the Bedroom',
+  journal: 'when you write in the Bedroom journal',
+  'plan-tomorrow': 'when you plan tomorrow at the Clock Tower',
+  visualisation: 'when you play the sleep visualisation',
+  'in-bed': "when you tap I'm in bed",
+  'week-review': 'when you do the Sunday review in the Town Hall',
+  'plan-week': "when next week's sprint actions are planned",
+  'inbox-zero': 'when the HQ inbox is empty',
+};
+
+export interface RoutineItem {
+  id: number;
+  title: string;
+  auto: RoutineAuto | null;
+  done: boolean;
+  /** Ticked automatically by MA, or by you. */
+  doneBy: 'auto' | 'you' | null;
+}
+
+export interface Routine {
+  id: RoutineId;
+  title: string;
+  emoji: string;
+  /** The day (or Monday of the week) this checklist is for. */
+  period: string;
+  /** Is it this routine's time right now? */
+  current: boolean;
+  /** When it's on, in words ("from 21:15"). */
+  when: string;
+  items: RoutineItem[];
+}
+
+export interface NotificationsState {
+  routines: Routine[];
+  notifications: MANotification[];
+  unseen: number;
+}
+
+// ---------------------------------------------------------------- Levels, skills, sparkles, badges
+
+export type SkillId = 'planner' | 'focus' | 'dreamer' | 'scholar' | 'athlete' | 'chef' | 'creator';
+
+export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string; live: boolean }> = {
+  planner: { name: 'Planner', emoji: '🗓️', from: 'Missions, day plans, sprint actions, Sunday reviews, morning and weekly routines', live: true },
+  focus: { name: 'Focus', emoji: '🕶️', from: 'Time undercover in HQ', live: true },
+  dreamer: { name: 'Dreamer', emoji: '🌙', from: 'Day reviews, journalling, visualisations, bedtime, goals and your dream life', live: true },
+  scholar: { name: 'Scholar', emoji: '📚', from: 'Listening to the news (and the Library and University, later)', live: true },
+  athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, when the Gym opens', live: false },
+  chef: { name: 'Chef', emoji: '🍳', from: 'Meal prep, when the Restaurant opens', live: false },
+  creator: { name: 'Creator', emoji: '🎨', from: 'Projects and making things, later', live: false },
+};
+
+/** The level a building opens at (once it's built). */
+export const UNLOCK_LEVEL: Record<BuildingId, number> = {
+  'clock-tower': 1, hq: 1, 'town-hall': 1, 'news-studio': 1, radio: 1, bedroom: 1,
+  'post-office': 3, gym: 3, restaurant: 4, market: 4,
+  garden: 5, library: 6, bank: 7,
+  'wishing-well': 8, mirrors: 9, university: 10, spa: 10, apartment: 11, gallery: 12, temple: 13,
+  'dream-cinema': 14, airport: 15, archive: 16, observatory: 18,
+};
+
+export interface SkillLevel { id: SkillId; xp: number; level: number; into: number; need: number }
+
+export interface Badge {
+  id: string;
+  name: string;
+  emoji: string;
+  how: string;
+  earnedAt: string | null;
+}
+
+export interface XpEvent { at: string; skill: SkillId; xp: number; reason: string }
+
+export interface Profile {
+  xp: number;
+  level: number;
+  /** XP into this level, and needed for the next. */
+  into: number;
+  need: number;
+  skills: SkillLevel[];
+  sparkles: number;
+  badges: Badge[];
+  recent: XpEvent[];
+  today: number;
+}

@@ -10,7 +10,10 @@ import { FriendsPanel } from './ui/Friends';
 import { MissionPill } from './ui/HQ';
 import { BedtimePill } from './ui/Bedroom';
 import type { Actor } from './city3d/Cast';
-import { fetchNotifications, markSeen } from './ui/api';
+import { fetchNotifications, markSeen, progressChanged } from './ui/api';
+import { BellButton, NotificationsPanel, useNotifications } from './ui/Notifications';
+import { LevelButton, ProfilePanel, useProfile } from './ui/Profile';
+import type { NotificationsState, Profile } from '@ma/shared';
 
 const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
 
@@ -22,24 +25,35 @@ export function App() {
     return id && id in BUILDINGS ? (id as BuildingId) : null;
   });
   const [friends, setFriends] = useState(() => new URLSearchParams(location.search).get('open') === 'friends');
+  const [sheet, setSheet] = useState<'notifications' | 'profile' | null>(() => {
+    const o = new URLSearchParams(location.search).get('open');
+    return o === 'notifications' || o === 'profile' ? o : null;
+  });
+  const notes = useNotifications();
+  const { profile } = useProfile();
+  const top = { notes: notes.state, profile, onBell: () => setSheet('notifications'), onLevel: () => setSheet('profile') };
 
   return (
     <RadioProvider>
       {view === 'city' ? (
-        <CityView onOpen={setOpen} onPocket={() => setView('pocket')} onFriends={() => setFriends(true)} />
+        <CityView onOpen={setOpen} onPocket={() => setView('pocket')} onFriends={() => setFriends(true)} top={top} />
       ) : (
-        <PocketMA onOpen={setOpen} onShowCity={() => setView('city')} />
+        <PocketMA onOpen={setOpen} onShowCity={() => setView('city')} top={top} />
       )}
       <RadioDock />
       <MissionPill onOpen={() => setOpen('hq')} />
       <BedtimePill onOpen={() => setOpen('bedroom')} />
-      {open && <BuildingPanel id={open} onClose={() => setOpen(null)} />}
+      {open && <BuildingPanel id={open} level={profile?.level ?? 1} onClose={() => { setOpen(null); progressChanged(); }} />}
+      {sheet === 'notifications' && <NotificationsPanel state={notes.state} reload={notes.reload} onClose={() => setSheet(null)} onOpen={setOpen} />}
+      {sheet === 'profile' && <ProfilePanel profile={profile} onClose={() => setSheet(null)} />}
       {friends && <FriendsPanel onClose={() => setFriends(false)} />}
     </RadioProvider>
   );
 }
 
-function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) => void; onPocket: () => void; onFriends: () => void }) {
+export interface TopBar { notes: NotificationsState | null; profile: Profile | null; onBell: () => void; onLevel: () => void }
+
+function CityView({ onOpen, onPocket, onFriends, top }: { onOpen: (id: BuildingId) => void; onPocket: () => void; onFriends: () => void; top: TopBar }) {
   const [clock, setClock] = useState(() => new Date());
   const [banners, setBanners] = useState<string[]>([]);
   const [bubbles, setBubbles] = useState<Partial<Record<BuildingId, Bubble>>>({});
@@ -113,9 +127,8 @@ function CityView({ onOpen, onPocket, onFriends }: { onOpen: (id: BuildingId) =>
           {clock.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
         </div>
         <div className="hud-right">
-          <div className="hud-level" title="Levels arrive in Phase 3">
-            ★ Lv 1
-          </div>
+          <LevelButton profile={top.profile} onClick={top.onLevel} />
+          <BellButton state={top.notes} onClick={top.onBell} />
           <button className="hud-btn hud-btn-friends" onClick={onFriends}>
             👯‍♀️ Friends
           </button>

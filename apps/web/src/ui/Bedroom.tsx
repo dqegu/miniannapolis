@@ -10,7 +10,9 @@ const minsUntil = (t: string) => {
   const now = new Date();
   const [h, m] = t.split(':').map(Number);
   let d = h * 60 + m - (now.getHours() * 60 + now.getMinutes());
-  if (d < -720) d += 1440;
+  // Nearest occurrence: past bedtime reads as negative, not "tomorrow's".
+  if (d > 720) d -= 1440;
+  if (d <= -720) d += 1440;
   return d;
 };
 const PROMPTS: Array<{ id: ReviewAnswer['id']; q: string; hint: string }> = [
@@ -273,7 +275,7 @@ function Visualisation({ state, reload }: { state: BedroomState; reload: () => P
               <span>{v.date === state.date ? 'Tonight' : short(v.date)} · {dur(v.durationSec)} · {v.theme}</span>
             </div>
           </div>
-          {v.audio && <audio className="news-audio" key={v.audio} controls preload="metadata" src={api.apiUrl(v.audio)} onPlay={() => radio.playing && radio.toggle()} />}
+          {v.audio && <audio className="news-audio" key={v.audio} controls preload="metadata" src={api.apiUrl(v.audio)} onPlay={() => { if (radio.playing) radio.toggle(); api.logActivity('visualisation', v.date); }} />}
           <button className="ct-link bed-words-btn" onClick={() => setWords(!words)}>{words ? 'Hide the words' : 'Read the words'}</button>
           {words && <div className="bed-words">{v.paragraphs.map((p, i) => <p key={i}>{p}</p>)}</div>}
         </div>

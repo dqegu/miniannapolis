@@ -1,4 +1,4 @@
-import { BUILDINGS, type BuildingId } from '@ma/shared';
+import { BUILDINGS, UNLOCK_LEVEL, type BuildingId } from '@ma/shared';
 import { PERSONAS } from './personas';
 import { ClockTower } from './ClockTower';
 import { TownHall } from './TownHall';
@@ -7,13 +7,13 @@ import { HQ } from './HQ';
 import { NewsStudio } from './NewsStudio';
 import { Bedroom } from './Bedroom';
 
-export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => void }) {
+export function BuildingPanel({ id, level, onClose }: { id: BuildingId; level: number; onClose: () => void }) {
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
   const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : null;
   const built = !!Built;
-  const status =
-    b.phase === 1 ? 'Opening next: Phase 1' : `Under construction · opens in Phase ${b.phase}`;
+  const need = UNLOCK_LEVEL[id];
+  const status = level >= need ? `Lv ${need} reached ✓ · being built` : `Under construction · unlocks at Lv ${need} (you're Lv ${level})`;
 
   return (
     <div className="panel-backdrop" onClick={onClose}>
@@ -33,7 +33,7 @@ export function BuildingPanel({ id, onClose }: { id: BuildingId; onClose: () => 
         ) : (
         <div className="panel-body">
           <p className="panel-tagline">{b.tagline}</p>
-          <span className={`chip ${b.phase === 1 ? 'chip-next' : ''}`}>{status}</span>
+          <span className={`chip ${level >= need ? 'chip-next' : ''}`}>{status}</span>
 
           <div className="speech">
             <div className="speech-avatar" aria-hidden>

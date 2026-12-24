@@ -112,7 +112,7 @@ export function NewsStudio() {
           key={`${viewing.date}${viewing.audio}`}
           episode={viewing}
           title={isToday ? "This morning's broadcast" : `Broadcast from ${short(viewing.date)}`}
-          onPlay={() => radio.playing && radio.toggle()}
+          onPlay={() => { if (radio.playing) radio.toggle(); api.logActivity('broadcast', viewing.date); }}
           onVote={vote}
           onRemake={isToday ? make : undefined}
           busy={busy}

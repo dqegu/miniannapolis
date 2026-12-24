@@ -1,4 +1,4 @@
-import type { BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -130,3 +130,20 @@ export const saveBedroomSettings = (s: Partial<BedroomSettings>) => json<Bedroom
 export const goToBed = () => json<{ ok: true }>('/bedroom/in-bed', { method: 'POST' });
 export const undoBed = () => json<{ ok: true }>('/bedroom/in-bed', { method: 'DELETE' });
 export const testSleepShortcut = (which: 'on' | 'off') => json<{ ok: true }>(`/bedroom/shortcut/${which}`, { method: 'POST' });
+
+// ---------------------------------------------------------------- 🔔 routines, notifications & levels
+
+export const getRoutines = () => json<NotificationsState>('/routines');
+export const checkRoutine = (itemId: number, done: boolean) => json<{ ok: true }>('/routines/check', post({ itemId, done }));
+export const addRoutineItem = (routine: RoutineId, title: string) => json<{ ok: true }>('/routines/items', post({ routine, title }));
+export const renameRoutineItem = (id: number, title: string) => json<{ ok: true }>(`/routines/items/${id}`, put({ title }));
+export const moveRoutineItem = (id: number, dir: -1 | 1) => json<{ ok: true }>(`/routines/items/${id}/move`, post({ dir }));
+export const deleteRoutineItem = (id: number) => json<{ ok: true }>(`/routines/items/${id}`, { method: 'DELETE' });
+export const markAllSeen = () => json<{ ok: true }>('/notifications/seen-all', { method: 'POST' });
+export const getProfile = () => json<Profile>('/profile');
+/** Tell MA something happened that it can't see itself (pressing play), for routines and XP. */
+export const logActivity = (kind: 'broadcast' | 'visualisation', ref: string) => {
+  json('/activity', post({ kind, ref })).then(() => window.dispatchEvent(new Event('ma-progress'))).catch(() => undefined);
+};
+/** Something happened that may change routines or XP: refresh the 🔔 and Lv buttons. */
+export const progressChanged = () => window.dispatchEvent(new Event('ma-progress'));

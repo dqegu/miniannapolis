@@ -17,6 +17,8 @@ import * as hq from './hq.ts';
 import * as news from './news.ts';
 import * as voice from './voice.ts';
 import * as bedroom from './bedroom.ts';
+import * as routines from './routines.ts';
+import * as xp from './xp.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -315,10 +317,39 @@ app.delete('/api/bedroom/in-bed', (c) => hqRoute(c, () => bedroom.undoInBed()));
 app.post('/api/bedroom/shortcut/:which', (c) => hqRoute(c, () => bedroom.testShortcut(c.req.param('which') === 'off' ? 'off' : 'on')));
 app.get('/api/bedroom/audio/:file', (c) => sendAudio(c, bedroom.audioPath(c.req.param('file'))));
 
+// ---------------------------------------------------------------- 🔔 routines & notifications, levels
+
+app.get('/api/routines', (c) => c.json(routines.notificationsState()));
+app.post('/api/routines/check', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json()) as { itemId?: number; done?: boolean };
+  routines.check(Number(b.itemId), !!b.done);
+  xp.checkProgress();
+}));
+app.post('/api/routines/items', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json()) as { routine?: string; title?: string };
+  routines.addItem(b.routine, b.title);
+}));
+app.put('/api/routines/items/:id', async (c) => hqRoute(c, async () => routines.renameItem(id(c.req.param('id')), ((await c.req.json()) as { title?: string }).title)));
+app.post('/api/routines/items/:id/move', async (c) => hqRoute(c, async () => routines.moveItem(id(c.req.param('id')), ((await c.req.json()) as { dir?: number }).dir === -1 ? -1 : 1)));
+app.delete('/api/routines/items/:id', (c) => hqRoute(c, () => routines.deleteItem(id(c.req.param('id')))));
+app.post('/api/notifications/seen-all', (c) => hqRoute(c, () => { db.prepare('UPDATE notification SET seen = 1 WHERE seen = 0').run(); }));
+app.post('/api/activity', async (c) => hqRoute(c, async () => {
+  const b = (await c.req.json()) as { kind?: string; ref?: string };
+  routines.logActivity(String(b.kind), String(b.ref));
+  xp.checkProgress();
+}));
+app.get('/api/profile', (c) => c.json(xp.profile()));
+
 startCalendarSync();
 hq.resumeSessions();
 news.startNewsSchedule();
 bedroom.startBedroomSchedule();
+// Each minute: routine reminders, new badges and level-ups.
+const progressTick = () => {
+  try { routines.routineReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
+};
+setInterval(progressTick, 60_000);
+setTimeout(progressTick, 4_000);
 
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`MiniAnnapolis server on http://localhost:${port}`));

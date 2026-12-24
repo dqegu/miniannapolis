@@ -1,9 +1,12 @@
 import { BUILDINGS, type BuildingId } from '@ma/shared';
 import { PERSONAS } from './personas';
 import { Logo } from './Logo';
+import type { TopBar } from '../App';
+import { BellButton } from './Notifications';
+import { LevelButton } from './Profile';
 
 /** Phone layout: only the buildings Anna uses on the go. */
-export function PocketMA({ onOpen, onShowCity }: { onOpen: (id: BuildingId) => void; onShowCity: () => void }) {
+export function PocketMA({ onOpen, onShowCity, top }: { onOpen: (id: BuildingId) => void; onShowCity: () => void; top: TopBar }) {
   const items = Object.values(BUILDINGS)
     .filter((b) => b.onPhone)
     .sort((a, b) => a.phase - b.phase);
@@ -13,7 +16,13 @@ export function PocketMA({ onOpen, onShowCity }: { onOpen: (id: BuildingId) => v
   return (
     <div className="pocket">
       <header className="pocket-header">
-        <Logo size={30} />
+        <div className="pocket-top">
+          <Logo size={30} />
+          <div className="pocket-top-btns">
+            <LevelButton profile={top.profile} onClick={top.onLevel} />
+            <BellButton state={top.notes} onClick={top.onBell} />
+          </div>
+        </div>
         <div className="pocket-date">
           {now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </div>

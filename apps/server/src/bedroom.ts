@@ -66,7 +66,7 @@ const DEFAULTS: BedroomSettings = {
   onShortcut: 'MA Sleep On', offShortcut: 'MA Sleep Off', autoVisualise: true, minutes: 10, engine: 'anna', music: true,
 };
 export const getSettings = (): BedroomSettings => ({ ...DEFAULTS, ...getDoc<Partial<BedroomSettings>>('bedroom_settings', {}) });
-const times = (s: BedroomSettings) => {
+export const times = (s: BedroomSettings) => {
   const bed = toMin(s.wake) - Math.round(s.sleepHours * 60);
   return { bedtime: toHm(bed), windDown: toHm(bed - s.windDownMinutes) };
 };
@@ -393,7 +393,7 @@ export function startBedroomSchedule() {
     if (flags.windDown !== n && now >= night(toMin(windDown)) && now < Math.min(night(toMin(bedtime)) + 120, night(toMin(s.wake)))) {
       flags.windDown = n;
       if (s.nudge) {
-        db.prepare("INSERT INTO notification (kind, building_id, text) VALUES ('plane', 'bedroom', ?)").run(`Wind-down time 🌙 Lights out at ${bedtime}`);
+        db.prepare("INSERT INTO notification (kind, building_id, text) VALUES ('plane', 'bedroom', ?)").run(`Wind-down time 🌙 Lights out at ${bedtime}. Your routine is in the 🔔`);
         db.prepare("INSERT INTO notification (kind, building_id, text) VALUES ('bubble', 'bedroom', ?)").run('Time to wind down 🌙');
       }
       if (s.sleepFocus && canRunShortcuts()) {
