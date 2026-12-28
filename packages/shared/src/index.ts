@@ -51,7 +51,7 @@ export const BUILDINGS: Record<BuildingId, BuildingInfo> = {
   'post-office': { id: 'post-office', name: 'Post Office', emoji: '📮', district: 'productivity', phase: 2, tagline: 'Email triage and people to reply to', onPhone: true },
   restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Meal prep plans, recipes and freezer', onPhone: false },
   market: { id: 'market', name: 'Market', emoji: '🛒', district: 'productivity', phase: 2, tagline: 'Shopping list minus what you have', onPhone: true },
-  gym: { id: 'gym', name: 'Gym', emoji: '🏋️', district: 'productivity', phase: 2, tagline: 'Garmin, progressive overload, streaks', onPhone: true },
+  gym: { id: 'gym', name: 'Gym', emoji: '🏋️', district: 'productivity', phase: 2, tagline: 'Workouts, progressive overload, streaks and Garmin', onPhone: true },
   library: { id: 'library', name: 'Library', emoji: '📚', district: 'productivity', phase: 3, tagline: 'Books, papers, films, Obsidian and Goodreads', onPhone: false },
   bank: { id: 'bank', name: 'Bank', emoji: '🏦', district: 'productivity', phase: 3, tagline: 'Budget, savings and nquant revenue', onPhone: false },
   garden: { id: 'garden', name: 'Garden', emoji: '🌱', district: 'productivity', phase: 3, tagline: 'Habits that grow', onPhone: true },
@@ -697,7 +697,7 @@ export interface BedroomState {
 export type RoutineId = 'morning' | 'winddown' | 'weekly';
 
 /** Things MA can tick for you when you do them in the app. */
-export type RoutineAuto = 'broadcast' | 'plan-today' | 'review' | 'journal' | 'plan-tomorrow' | 'visualisation' | 'in-bed' | 'week-review' | 'plan-week' | 'inbox-zero';
+export type RoutineAuto = 'broadcast' | 'plan-today' | 'review' | 'journal' | 'plan-tomorrow' | 'visualisation' | 'in-bed' | 'week-review' | 'plan-week' | 'inbox-zero' | 'workout';
 
 export const ROUTINE_AUTO_LABELS: Record<RoutineAuto, string> = {
   broadcast: 'when you play the morning broadcast',
@@ -710,6 +710,7 @@ export const ROUTINE_AUTO_LABELS: Record<RoutineAuto, string> = {
   'week-review': 'when you do the Sunday review in the Town Hall',
   'plan-week': "when next week's sprint actions are planned",
   'inbox-zero': 'when the HQ inbox is empty',
+  workout: 'when a workout is logged at the Gym (or synced from Garmin)',
 };
 
 export interface RoutineItem {
@@ -749,7 +750,7 @@ export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string
   focus: { name: 'Focus', emoji: '🕶️', from: 'Time undercover in HQ', live: true },
   dreamer: { name: 'Dreamer', emoji: '🌙', from: 'Day reviews, journalling, visualisations, bedtime, goals and your dream life', live: true },
   scholar: { name: 'Scholar', emoji: '📚', from: 'Listening to the news (and the Library and University, later)', live: true },
-  athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, when the Gym opens', live: false },
+  athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, sets, PRs and step goals at the Gym', live: true },
   chef: { name: 'Chef', emoji: '🍳', from: 'Meal prep, when the Restaurant opens', live: false },
   creator: { name: 'Creator', emoji: '🎨', from: 'Projects and making things, later', live: false },
 };
@@ -786,4 +787,130 @@ export interface Profile {
   badges: Badge[];
   recent: XpEvent[];
   today: number;
+}
+
+/** Buildings whose insides have been built (the rest show scaffolding). */
+export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom', 'gym'];
+
+// ---------------------------------------------------------------- Gym
+
+/** weight: kg × reps · reps: bodyweight reps · time: seconds held. */
+export type ExerciseKind = 'weight' | 'reps' | 'time';
+
+export interface Exercise {
+  id: number;
+  name: string;
+  kind: ExerciseKind;
+  /** How much to add when it's time to go up (kg, reps or seconds). */
+  increment: number;
+}
+
+export interface SetEntry {
+  id: number;
+  reps: number | null;
+  /** kg */
+  weight: number | null;
+  seconds: number | null;
+  done: boolean;
+}
+
+export interface SetValues { reps: number | null; weight: number | null; seconds: number | null }
+
+export interface OverloadHint {
+  exerciseId: number;
+  name: string;
+  /** Sessions in a row without beating the best before them. */
+  sinceProgress: number;
+  stale: boolean;
+  best: string;
+  /** e.g. "Try 42.5 kg × 8" */
+  suggestion: string;
+  next: SetValues;
+  lastDate: string;
+}
+
+export interface WorkoutExercise {
+  exercise: Exercise;
+  sets: SetEntry[];
+  /** What you did last time. */
+  last: { date: string; sets: SetValues[] } | null;
+  hint: OverloadHint | null;
+  pr: boolean;
+}
+
+export interface Workout {
+  id: number;
+  date: string;
+  name: string;
+  templateId: number | null;
+  source: 'manual' | 'garmin';
+  garminId: number | null;
+  /** Garmin activity type, e.g. strength_training, running, walking. */
+  type: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationS: number | null;
+  distanceM: number | null;
+  calories: number | null;
+  avgHr: number | null;
+  notes: string;
+  exercises: WorkoutExercise[];
+  /** Names of exercises with a new personal best in this workout. */
+  prs: string[];
+  setCount: number;
+  volume: number;
+}
+
+export interface TemplateExercise { exerciseId: number; name: string; kind: ExerciseKind; sets: number; reps: number }
+export interface WorkoutTemplate { id: number; name: string; exercises: TemplateExercise[] }
+
+export interface GarminDay {
+  date: string;
+  steps: number | null;
+  stepGoal: number | null;
+  restingHr: number | null;
+  activeKcal: number | null;
+  bodyBattery: number | null;
+  sleepS: number | null;
+  sleepScore: number | null;
+  hrv: number | null;
+  hrvStatus: string | null;
+}
+
+export interface GarminStatus {
+  /** The Garmin helper is installed on this Mac. */
+  installed: boolean;
+  /** GARMIN_EMAIL and GARMIN_PASSWORD are in .env. */
+  hasCredentials: boolean;
+  connected: boolean;
+  /** Waiting for the code Garmin sent. */
+  needsCode: boolean;
+  syncing: boolean;
+  lastSync: string | null;
+  error: string | null;
+}
+
+export interface GymSettings {
+  /** Workouts a week that keep the streak going. */
+  weeklyTarget: number;
+  /** Flag an exercise after this many sessions without progress. */
+  staleAfter: number;
+  autoSync: boolean;
+}
+
+export interface GymState {
+  settings: GymSettings;
+  garmin: GarminStatus;
+  days: GarminDay[];
+  /** Monday to Sunday of this week. */
+  week: Array<{ date: string; workouts: Array<{ name: string; type: string }> }>;
+  thisWeek: number;
+  /** Weeks in a row hitting the weekly target. */
+  streak: number;
+  active: Workout | null;
+  recent: Workout[];
+  templates: WorkoutTemplate[];
+  exercises: Exercise[];
+  overload: OverloadHint[];
+  totals: { workouts: number; prs: number };
 }

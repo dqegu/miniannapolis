@@ -43,7 +43,7 @@ export function App() {
       <RadioDock />
       <MissionPill onOpen={() => setOpen('hq')} />
       <BedtimePill onOpen={() => setOpen('bedroom')} />
-      {open && <BuildingPanel id={open} level={profile?.level ?? 1} onClose={() => { setOpen(null); progressChanged(); }} />}
+      {open && <BuildingPanel id={open} profile={profile} onClose={() => { setOpen(null); progressChanged(); }} />}
       {sheet === 'notifications' && <NotificationsPanel state={notes.state} reload={notes.reload} onClose={() => setSheet(null)} onOpen={setOpen} />}
       {sheet === 'profile' && <ProfilePanel profile={profile} onClose={() => setSheet(null)} />}
       {friends && <FriendsPanel onClose={() => setFriends(false)} />}

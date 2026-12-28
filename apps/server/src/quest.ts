@@ -1,5 +1,5 @@
 import { LIFE_AREAS, QUEST_STEPS, type DreamProfile, type Goal, type ProfileDraft, type QuestAnswers } from '@ma/shared';
-import { MODEL, claude } from './ai.ts';
+import { MODEL, claude, logUsage } from './ai.ts';
 
 const SYSTEM = `You help Anna design her dream life inside MiniAnnapolis, her personal life app.
 Anna is a university student who loves Y2K style, is building a planning habit, and practises manifestation (Neville Goddard, Joe Dispenza, Reality Transurfing, Joseph Murphy).
@@ -77,6 +77,7 @@ export async function draftProfile(quest: QuestAnswers, profile: DreamProfile, g
     system: SYSTEM,
     messages: [{ role: 'user', content: `Here are my Discovery Quest answers.\n\n${questText(quest, profile, goals)}` }],
   });
+  logUsage('Dream Life draft', res);
   if (res.stop_reason === 'refusal') throw new Error('Claude couldn’t draft this one. Try rewording an answer');
   if (res.stop_reason === 'max_tokens') throw new Error('The draft came out too long. Try again');
   const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');

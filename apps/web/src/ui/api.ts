@@ -1,4 +1,4 @@
-import type { NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -147,3 +147,37 @@ export const logActivity = (kind: 'broadcast' | 'visualisation', ref: string) =>
 };
 /** Something happened that may change routines or XP: refresh the 🔔 and Lv buttons. */
 export const progressChanged = () => window.dispatchEvent(new Event('ma-progress'));
+
+// ---------------------------------------------------------------- Gym
+
+export const getGym = () => json<GymState>('/gym');
+export const saveGymSettings = (s: Partial<GymSettings>) => json<GymSettings>('/gym/settings', put(s));
+export const createExercise = (name: string, kind: ExerciseKind) => json<Exercise>('/gym/exercises', post({ name, kind }));
+export const updateExercise = (id: number, p: { name?: string; kind?: ExerciseKind; increment?: number }) => json<{ ok: true }>(`/gym/exercises/${id}`, put(p));
+export const saveTemplate = (id: number | null, p: { name?: string; exercises?: Array<{ exerciseId: number; sets: number; reps: number }> }) =>
+  json<WorkoutTemplate>(id ? `/gym/templates/${id}` : '/gym/templates', id ? put(p) : post(p));
+export const deleteTemplate = (id: number) => json<{ ok: true }>(`/gym/templates/${id}`, { method: 'DELETE' });
+export const startWorkout = (p: { templateId?: number; name?: string }) => json<Workout>('/gym/workouts', post(p));
+export const logQuickWorkout = (p: { name: string; type: string; minutes?: number; date?: string }) => json<Workout>('/gym/workouts/quick', post(p));
+export const getWorkout = (id: number) => json<Workout>(`/gym/workouts/${id}`);
+export const updateWorkout = (id: number, p: { name?: string; notes?: string; date?: string }) => json<{ ok: true }>(`/gym/workouts/${id}`, put(p));
+export const deleteWorkout = (id: number) => json<{ ok: true }>(`/gym/workouts/${id}`, { method: 'DELETE' });
+export const finishWorkout = (id: number) => json<Workout>(`/gym/workouts/${id}/finish`, { method: 'POST' });
+export const discardWorkout = (id: number) => json<{ ok: true }>(`/gym/workouts/${id}/discard`, { method: 'POST' });
+export const templateFromWorkout = (id: number, name?: string) => json<WorkoutTemplate>(`/gym/workouts/${id}/template`, post({ name }));
+export const addWorkoutExercise = (id: number, p: { exerciseId?: number; name?: string; kind?: ExerciseKind }) => json<{ ok: true }>(`/gym/workouts/${id}/exercises`, post(p));
+export const removeWorkoutExercise = (id: number, exerciseId: number) => json<{ ok: true }>(`/gym/workouts/${id}/exercises/${exerciseId}`, { method: 'DELETE' });
+export const addSet = (id: number, exerciseId: number) => json<{ ok: true }>(`/gym/workouts/${id}/exercises/${exerciseId}/sets`, { method: 'POST' });
+export const updateSet = (id: number, p: { reps?: number | null; weight?: number | null; seconds?: number | null; done?: boolean }) => json<{ ok: true }>(`/gym/sets/${id}`, put(p));
+export const deleteSet = (id: number) => json<{ ok: true }>(`/gym/sets/${id}`, { method: 'DELETE' });
+export const garminConnect = () => json<GarminStatus>('/gym/garmin/connect', { method: 'POST' });
+export const garminCode = (code: string) => json<GarminStatus>('/gym/garmin/code', post({ code }));
+export const garminSync = () => json<GarminStatus>('/gym/garmin/sync', { method: 'POST' });
+export const garminDisconnect = () => json<{ ok: true }>('/gym/garmin', { method: 'DELETE' });
+
+export interface ClaudeUsage {
+  month: string; total: number; autoNews: boolean; autoVisualise: boolean;
+  byFeature: Array<{ feature: string; calls: number; cost: number; auto: number }>;
+  recent: Array<{ at: string; feature: string; input: number; output: number; cost: number; auto: boolean }>;
+}
+export const getClaudeUsage = () => json<ClaudeUsage>('/claude-usage');

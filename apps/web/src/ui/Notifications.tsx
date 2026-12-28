@@ -5,7 +5,7 @@ import * as api from './api';
 /** Where to go to do an auto-ticked item. */
 const AUTO_BUILDING: Record<RoutineAuto, BuildingId> = {
   broadcast: 'news-studio', 'plan-today': 'clock-tower', review: 'bedroom', journal: 'bedroom', 'plan-tomorrow': 'clock-tower',
-  visualisation: 'bedroom', 'in-bed': 'bedroom', 'week-review': 'town-hall', 'plan-week': 'town-hall', 'inbox-zero': 'hq',
+  visualisation: 'bedroom', 'in-bed': 'bedroom', 'week-review': 'town-hall', 'plan-week': 'town-hall', 'inbox-zero': 'hq', workout: 'gym',
 };
 
 /** Keeps the 🔔 state fresh: on open, every minute, and whenever something in the app changes progress. */

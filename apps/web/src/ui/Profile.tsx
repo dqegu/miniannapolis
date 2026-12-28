@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BUILDINGS, SKILLS, UNLOCK_LEVEL, type BuildingId, type Profile } from '@ma/shared';
+import { BUILDINGS, BUILT, SKILLS, UNLOCK_LEVEL, type BuildingId, type Profile } from '@ma/shared';
 import * as api from './api';
 
-/** Buildings that have been built so far (the rest show scaffolding). */
-export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom'];
 
 export function useProfile() {
   const [p, setP] = useState<Profile | null>(null);
@@ -31,7 +29,7 @@ export function LevelButton({ profile, onClick }: { profile: Profile | null; onC
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export function ProfilePanel({ profile, onClose }: { profile: Profile | null; onClose: () => void }) {
-  const [tab, setTab] = useState<'skills' | 'badges' | 'city' | 'xp'>('skills');
+  const [tab, setTab] = useState<'skills' | 'badges' | 'city' | 'xp' | 'claude'>('skills');
   if (!profile) return null;
   const p = profile;
   const earned = p.badges.filter((b) => b.earnedAt);
@@ -63,7 +61,7 @@ export function ProfilePanel({ profile, onClose }: { profile: Profile | null; on
           </div>
 
           <div className="news-seg-btns notif-tabs">
-            {([['skills', '🎯 Skills'], ['badges', '🏅 Badges'], ['city', '🏙️ Unlocks'], ['xp', '⚡ Recent XP']] as const).map(([k, l]) => (
+            {([['skills', '🎯 Skills'], ['badges', '🏅 Badges'], ['city', '🏙️ Unlocks'], ['xp', '⚡ Recent XP'], ['claude', '✨ Claude use']] as const).map(([k, l]) => (
               <button key={k} className={`ct-chipbtn ${tab === k ? 'is-on' : ''}`} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>
@@ -118,6 +116,8 @@ export function ProfilePanel({ profile, onClose }: { profile: Profile | null; on
             </div>
           )}
 
+          {tab === 'claude' && <ClaudeUse />}
+
           {tab === 'xp' && (
             <ul className="notif-list">
               {p.recent.length ? p.recent.map((e, i) => (
@@ -132,5 +132,57 @@ export function ProfilePanel({ profile, onClose }: { profile: Profile | null; on
         </div>
       </aside>
     </div>
+  );
+}
+
+const money = (n: number) => (n < 0.01 && n > 0 ? '<$0.01' : `$${n.toFixed(2)}`);
+
+/** Every Claude call MA has made, what it cost, and the switches for the two automatic ones. */
+function ClaudeUse() {
+  const [u, setU] = useState<api.ClaudeUsage | null>(null);
+  const load = useCallback(() => { api.getClaudeUsage().then(setU).catch(() => {}); }, []);
+  useEffect(load, [load]);
+  if (!u) return <p className="ct-muted">Loading…</p>;
+  const toggle = async (which: 'news' | 'vis', on: boolean) => {
+    if (which === 'news') await api.saveNewsSettings({ auto: on });
+    else await api.saveBedroomSettings({ autoVisualise: on });
+    load();
+  };
+  return (
+    <>
+      <div className="ct-card">
+        <p className="ct-muted"><small>MA only uses Claude for these four things. Everything else (Gym, Garmin, routines, XP, calendar, radio) is free.</small></p>
+        <ul className="prof-roadmap">
+          <li><span>📺 Morning broadcast</span><small>about $0.10–0.20 each</small></li>
+          <li><span>🌙 Sleep visualisation</span><small>about $0.05–0.15 each</small></li>
+          <li><span>📓 Journal reflection</span><small>about $0.01–0.03 · only when you press it</small></li>
+          <li><span>🏛️ Dream Life draft</span><small>about $0.10–0.30 · only when you press it</small></li>
+        </ul>
+        <label className="gym-toggle" style={{ display: "flex", marginTop: 8 }}><input type="checkbox" checked={u.autoNews} onChange={(e) => toggle('news', e.target.checked)} /> Make the morning broadcast automatically</label>
+        <label className="gym-toggle" style={{ display: "flex", marginTop: 8 }}><input type="checkbox" checked={u.autoVisualise} onChange={(e) => toggle('vis', e.target.checked)} /> Make tonight's visualisation automatically at wind-down</label>
+        <p className="ct-muted"><small>With both off, MA never uses Claude unless you press a button. Automatic ones try once; a retry after a failed recording reuses the words, so it's free.</small></p>
+      </div>
+      <div className="ct-card">
+        <h3>This month: {money(u.total)}</h3>
+        {u.byFeature.length ? (
+          <ul className="prof-roadmap">
+            {u.byFeature.map((f) => (
+              <li key={f.feature}><span>{f.feature}</span><small>{f.calls} call{f.calls === 1 ? '' : 's'}{f.auto ? ` (${f.auto} automatic)` : ''} · {money(f.cost)}</small></li>
+            ))}
+          </ul>
+        ) : <p className="ct-muted">No Claude calls logged yet this month.</p>}
+      </div>
+      {u.recent.length > 0 && (
+        <ul className="notif-list">
+          {u.recent.map((r, i) => (
+            <li key={i}>
+              <span className="notif-icon">{r.auto ? '⏰' : '👆'}</span>
+              <div className="notif-body"><div>{r.feature}</div><small>{new Date(r.at.replace(' ', 'T')).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {(r.input / 1000).toFixed(1)}k in, {(r.output / 1000).toFixed(1)}k out</small></div>
+              <span className="prof-plus">{money(r.cost)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { BUILDINGS, UNLOCK_LEVEL, type BuildingId } from '@ma/shared';
+import { BUILDINGS, UNLOCK_LEVEL, type BuildingId, type Profile } from '@ma/shared';
 import { PERSONAS } from './personas';
 import { ClockTower } from './ClockTower';
 import { TownHall } from './TownHall';
@@ -6,13 +6,18 @@ import { RadioStation } from './Radio';
 import { HQ } from './HQ';
 import { NewsStudio } from './NewsStudio';
 import { Bedroom } from './Bedroom';
+import { Gym } from './Gym';
 
-export function BuildingPanel({ id, level, onClose }: { id: BuildingId; level: number; onClose: () => void }) {
+export function BuildingPanel({ id, profile, onClose }: { id: BuildingId; profile: Profile | null; onClose: () => void }) {
+  const level = profile?.level ?? 1;
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
-  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : null;
-  const built = !!Built;
+  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : id === 'gym' ? Gym : null;
   const need = UNLOCK_LEVEL[id];
+  // Built, but opens once you reach its level.
+  const locked = !!Built && level < need;
+  const built = !!Built && !locked;
+  const xpToGo = profile ? profile.need - profile.into + Array.from({ length: Math.max(0, need - level - 1) }, (_, i) => 100 * (level + 1 + i)).reduce((a, b) => a + b, 0) : 0;
   const status = level >= need ? `Lv ${need} reached ✓ · being built` : `Under construction · unlocks at Lv ${need} (you're Lv ${level})`;
 
   return (
@@ -33,7 +38,14 @@ export function BuildingPanel({ id, level, onClose }: { id: BuildingId; level: n
         ) : (
         <div className="panel-body">
           <p className="panel-tagline">{b.tagline}</p>
-          <span className={`chip ${level >= need ? 'chip-next' : ''}`}>{status}</span>
+          {locked ? (
+            <>
+              <span className="chip chip-next">🔒 Ready and waiting · opens at Lv {need}</span>
+              <p className="lock-note">You're Lv {level}, <b>{xpToGo} XP</b> away. Missions, routines, focus time, your day review and bedtime all earn XP. Tap ★ Lv to see how.</p>
+            </>
+          ) : (
+            <span className={`chip ${level >= need ? 'chip-next' : ''}`}>{status}</span>
+          )}
 
           <div className="speech">
             <div className="speech-avatar" aria-hidden>
@@ -45,7 +57,7 @@ export function BuildingPanel({ id, level, onClose }: { id: BuildingId; level: n
             </div>
           </div>
 
-          <h3>Coming to this building</h3>
+          <h3>{locked ? "What's inside" : 'Coming to this building'}</h3>
           <ul className="coming">
             {p.coming.map((c) => (
               <li key={c}>{c}</li>

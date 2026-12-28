@@ -4,7 +4,7 @@ import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { LIFE_AREAS, type NewsEngine, type NewsExtras, type NewsStory, type NewsEpisode, type NewsSegment, type NewsSegmentId, type NewsSettings, type NewsStage, type NewsState } from '@ma/shared';
-import { MODEL, aiReady, claude } from './ai.ts';
+import { MODEL, aiReady, claude, logUsage } from './ai.ts';
 import { clean, renderSpeech, sentences, type Line } from './render.ts';
 import { cloneInstalled, cloneReady, getProfile as getVoiceProfile } from './voice.ts';
 import { getCalendar } from './calendar/sync.ts';
@@ -48,7 +48,7 @@ const AUDIO_FILE = /^\d{4}-\d{2}-\d{2}(-[a-z0-9]{6})?\.m4a$|^preview-[a-z0-9]{8}
 
 // ---------------------------------------------------------------- settings & voices
 
-const DEFAULTS: NewsSettings = { auto: true, time: '05:30', minutes: 5, engine: 'anna', voice: 'Samantha', music: true, rate: 180, place: { name: 'London', lat: 51.5072, lon: -0.1276 } };
+const DEFAULTS: NewsSettings = { auto: false, time: '05:30', minutes: 5, engine: 'anna', voice: 'Samantha', music: true, rate: 180, place: { name: 'London', lat: 51.5072, lon: -0.1276 } };
 export const getSettings = (): NewsSettings => ({ ...DEFAULTS, ...getDoc<Partial<NewsSettings>>('news_settings', {}) });
 /** Settings with the voice resolved to an installed one, for the UI. */
 const settingsForUi = async () => { const s = getSettings(); return { ...s, voice: await resolveVoice(s.voice) }; };
@@ -314,7 +314,7 @@ const SCHEMA = {
 const list = (items: FeedItem[]) => items.map((i) => `[${i.ref}] ${i.source}: ${i.title}${i.summary ? ` | ${i.summary}` : ''}`).join('\n');
 const storyId = (url: string) => createHash('sha1').update(url).digest('hex').slice(0, 16);
 
-async function writeScript(date: string, s: NewsSettings): Promise<{ segments: NewsSegment[]; extras: NewsExtras }> {
+async function writeScript(date: string, s: NewsSettings, auto: boolean): Promise<{ segments: NewsSegment[]; extras: NewsExtras }> {
   const [{ news, science, failed }, wx, world] = await Promise.all([gatherFeeds(), weather(s, date), annasWorld(date)]);
   if (!news.length && !science.length) throw new Error('Couldn’t reach any news sources. Check the internet connection and try again');
   setStage(date, 'writing');
@@ -339,6 +339,7 @@ async function writeScript(date: string, s: NewsSettings): Promise<{ segments: N
     system: SYSTEM,
     messages: [{ role: 'user', content: user }],
   });
+  logUsage('Morning broadcast', res, auto);
   if (res.stop_reason === 'refusal') throw new Error('Claude couldn’t write this morning’s script. Try again');
   if (res.stop_reason === 'max_tokens') throw new Error('The script came out too long. Try again');
   const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
@@ -435,7 +436,7 @@ function setStage(date: string, stage: NewsStage) {
 const running = new Set<string>();
 
 /** Make (or remake) the broadcast for a date. Returns straight away; poll the episode for progress. */
-export function generate(date = localDate()): NewsEpisode {
+export function generate(date = localDate(), auto = false): NewsEpisode {
   if (running.has(date)) return getEpisode(date)!;
   if (!aiReady()) throw new Error('Claude is not connected yet, so Anchor Anna can’t write the script');
   if (!canSpeak()) throw new Error('The broadcast is recorded with your Mac’s voices, so the server needs to run on your Mac');
@@ -448,7 +449,11 @@ export function generate(date = localDate()): NewsEpisode {
   (async () => {
     const s = getSettings();
     try {
-      const { segments, extras } = await writeScript(date, s);
+      // If only the recording failed last time, keep the script Claude already wrote: retrying costs nothing.
+      const reuse = prev?.status === 'failed' && prev.segments !== '[]';
+      const { segments, extras } = reuse
+        ? { segments: JSON.parse(prev.segments) as NewsSegment[], extras: JSON.parse(prev.extras) as NewsExtras }
+        : await writeScript(date, s, auto);
       db.prepare('UPDATE news_episode SET segments = ?, extras = ?, stage = ? WHERE date = ?').run(JSON.stringify(segments), JSON.stringify(extras), 'recording', date);
       const engine = engineFor(s);
       const voice = engine === 'anna' ? 'Anna' : await resolveVoice(s.voice);
@@ -526,9 +531,9 @@ export function startNewsSchedule() {
     const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     // Only in the morning window, so a laptop opened at night doesn't make "this morning's" news.
     if (hm < s.time || now.getHours() >= 12) return;
-    const r = getRow(localDate());
-    if (!r || (r.status === 'failed' && r.attempts < 3)) {
-      try { generate(); } catch (e) { console.warn('[news] schedule:', e); }
+    // One automatic try a day. If it fails, the retry button is yours (no surprise repeat charges).
+    if (!getRow(localDate())) {
+      try { generate(localDate(), true); } catch (e) { console.warn('[news] schedule:', e); }
     }
   };
   setInterval(tick, 60_000);

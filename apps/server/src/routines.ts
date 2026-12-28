@@ -32,7 +32,7 @@ const DEFAULT_ITEMS: Record<RoutineId, Array<[string, RoutineAuto | null]>> = {
     ['Drink a big glass of water', null],
     ['Listen to the morning broadcast', 'broadcast'],
     ['Plan today and pick your top 3', 'plan-today'],
-    ['Move your body', null],
+    ['Move your body', 'workout'],
     ["Say today's affirmation", null],
   ],
   winddown: [
@@ -112,6 +112,7 @@ function autoDone(auto: RoutineAuto, period: string): boolean {
       return week >= 1 && one('SELECT 1 FROM weekly_action WHERE sprint_id = ? AND week = ?', s.id, week);
     }
     case 'inbox-zero': return !one('SELECT 1 FROM capture LIMIT 1');
+    case 'workout': return one("SELECT 1 FROM workout WHERE date = ? AND (finished_at IS NOT NULL OR source = 'garmin')", period);
   }
 }
 

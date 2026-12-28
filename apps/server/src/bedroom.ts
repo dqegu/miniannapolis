@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LIFE_AREAS, type BedroomSettings, type BedroomState, type DayReview, type ReviewAnswer, type SleepStage, type SleepVisualisation } from '@ma/shared';
-import { MODEL, aiErrorMessage, aiReady, claude } from './ai.ts';
+import { MODEL, aiErrorMessage, aiReady, claude, logUsage } from './ai.ts';
 import { db, DB_PATH } from './db.ts';
 import { canRunShortcuts, createMission, hqState, runShortcut } from './hq.ts';
 import { canSpeak, getSettings as newsSettings, resolveVoice } from './news.ts';
@@ -63,7 +63,7 @@ export const nightOf = (d = new Date()) => (d.getHours() < 12 ? addDays(localDat
 
 const DEFAULTS: BedroomSettings = {
   wake: '06:00', sleepHours: 8, windDownMinutes: 45, nudge: true, sleepFocus: false,
-  onShortcut: 'MA Sleep On', offShortcut: 'MA Sleep Off', autoVisualise: true, minutes: 10, engine: 'anna', music: true,
+  onShortcut: 'MA Sleep On', offShortcut: 'MA Sleep Off', autoVisualise: false, minutes: 10, engine: 'anna', music: true,
 };
 export const getSettings = (): BedroomSettings => ({ ...DEFAULTS, ...getDoc<Partial<BedroomSettings>>('bedroom_settings', {}) });
 export const times = (s: BedroomSettings) => {
@@ -158,6 +158,7 @@ export async function reflect(date: string): Promise<DayReview> {
     system: REFLECT_SYSTEM,
     messages: [{ role: 'user', content: ctx }],
   });
+  logUsage('Journal reflection', res);
   if (res.stop_reason === 'refusal') throw new Error('Dreamer Anna couldn’t reflect on this one. Try again');
   const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
   db.prepare('UPDATE day_review SET reflection = ? WHERE date = ?').run(text.slice(0, 3000), date);
@@ -231,7 +232,7 @@ const VIS_SCHEMA = {
   properties: { title: { type: 'string' }, paragraphs: { type: 'array', items: { type: 'string' } } },
 } as const;
 
-async function writeVisualisation(date: string, theme: string, minutes: number): Promise<{ title: string; paragraphs: string[] }> {
+async function writeVisualisation(date: string, theme: string, minutes: number, auto: boolean): Promise<{ title: string; paragraphs: string[] }> {
   const words = Math.round(minutes * 115);
   const wins = hqState(date).missions.filter((m) => m.done).map((m) => m.title);
   const proud = getReview(date).answers.find((a) => a.id === 'proud')?.text;
@@ -249,6 +250,7 @@ async function writeVisualisation(date: string, theme: string, minutes: number):
     system: VIS_SYSTEM,
     messages: [{ role: 'user', content: user }],
   });
+  logUsage('Sleep visualisation', res, auto);
   if (res.stop_reason === 'refusal') throw new Error('Claude couldn’t write tonight’s visualisation. Try again');
   if (res.stop_reason === 'max_tokens') throw new Error('The visualisation came out too long. Try again');
   const raw = JSON.parse(res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')) as { title: string; paragraphs: string[] };
@@ -286,13 +288,15 @@ function pickTheme(date: string, asked?: string): string {
 }
 
 /** Make (or remake) the visualisation for a night. Returns straight away; poll for progress. */
-export function generateVisualisation(date = nightOf(), theme?: string): SleepVisualisation {
+export function generateVisualisation(date = nightOf(), theme?: string, auto = false): SleepVisualisation {
   if (running.has(date)) return getVisualisation(date)!;
   if (!aiReady()) throw new Error('Claude is not connected yet, so I can’t write tonight’s visualisation');
   if (!canSpeak()) throw new Error('The visualisation is recorded on your Mac, so the server needs to run on your Mac');
   running.add(date);
   const prev = visRow(date);
-  const t = pickTheme(date, theme);
+  // If only the recording failed last time, keep the words Claude already wrote: retrying costs nothing.
+  const reuse = !!prev && prev.status === 'failed' && prev.paragraphs !== '[]' && !theme;
+  const t = reuse ? prev!.theme : pickTheme(date, theme);
   db.prepare(
     `INSERT INTO sleep_visual (date, status, stage, theme, attempts) VALUES (?, 'generating', 'writing', ?, 1)
      ON CONFLICT(date) DO UPDATE SET status = 'generating', stage = 'writing', theme = excluded.theme, progress = NULL, error = NULL, attempts = attempts + 1`,
@@ -300,7 +304,9 @@ export function generateVisualisation(date = nightOf(), theme?: string): SleepVi
   (async () => {
     const s = getSettings();
     try {
-      const { title, paragraphs } = await writeVisualisation(date, t, s.minutes);
+      const { title, paragraphs } = reuse
+        ? { title: prev!.title, paragraphs: JSON.parse(prev!.paragraphs) as string[] }
+        : await writeVisualisation(date, t, s.minutes, auto);
       db.prepare("UPDATE sleep_visual SET title = ?, paragraphs = ?, stage = 'recording' WHERE date = ?").run(title, JSON.stringify(paragraphs), date);
       const engine = s.engine === 'anna' && cloneReady() ? 'anna' : 'mac';
       const ns = newsSettings();
@@ -401,8 +407,8 @@ export function startBedroomSchedule() {
         runShortcut(s.onShortcut).catch((e) => console.warn('[bedroom] Sleep Focus on failed:', e.message));
       }
       const v = visRow(n);
-      if (s.autoVisualise && aiReady() && canSpeak() && (!v || (v.status === 'failed' && v.attempts < 3))) {
-        try { generateVisualisation(n); } catch (e) { console.warn('[bedroom] schedule:', e); }
+      if (s.autoVisualise && aiReady() && canSpeak() && !v) {
+        try { generateVisualisation(n, undefined, true); } catch (e) { console.warn('[bedroom] schedule:', e); }
       }
     }
     // Morning: switch the Focus back off once it's past wake-up time.

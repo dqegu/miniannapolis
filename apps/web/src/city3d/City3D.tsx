@@ -5,7 +5,7 @@ import { Bloom, BrightnessContrast, ChromaticAberration, EffectComposer, HueSatu
 import { BlendFunction, ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
-import { BUILDINGS, CURRENT_PHASE, type BuildingId } from '@ma/shared';
+import { BUILDINGS, BUILT, CURRENT_PHASE, type BuildingId } from '@ma/shared';
 import { Clouds, DayNight, Mountains } from './Backdrop';
 import { Buildings, Forest, Houses, Palms } from './Fill';
 import { BannerPlane, Traffic, Walkers } from './Life';
@@ -96,7 +96,7 @@ export const City3D = memo(function City3D({ onBuildingTap, hourOverride, banner
             position={[p.x, p.y + 0.3, p.z]}
             rotation={p.rot}
             scale={p.id === 'airport' ? 1.3 : LANDMARK_SCALE}
-            built={BUILDINGS[p.id].phase <= VISUALLY_BUILT_PHASE}
+            built={BUILDINGS[p.id].phase <= VISUALLY_BUILT_PHASE || BUILT.includes(p.id)}
             bubble={bubbles[p.id]}
             onTap={(id) => {
               flyTo.current?.(new THREE.Vector3(p.x, p.y + 12, p.z));

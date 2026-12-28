@@ -50,7 +50,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   gym: {
     role: 'Coach Anna',
     greeting: 'Consistency beats intensity. Show up, and I will track the rest.',
-    coming: ['Garmin sync', 'Alerts for exercises that need progressive overload', 'Streaks'],
+    coming: ['Saved workouts with last time\'s numbers filled in', 'Garmin sync: workouts, sleep, HRV and steps', 'Alerts when an exercise needs progressive overload', 'Weekly streaks, PRs and Athlete XP'],
   },
   library: {
     role: 'Librarian Anna',

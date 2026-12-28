@@ -1,6 +1,7 @@
-import { BUILDINGS, SKILLS, UNLOCK_LEVEL, type Badge, type BuildingId, type Profile, type RoutineId, type SkillId, type XpEvent } from '@ma/shared';
+import { BUILDINGS, BUILT, SKILLS, UNLOCK_LEVEL, type Badge, type BuildingId, type Profile, type RoutineId, type SkillId, type XpEvent } from '@ma/shared';
 import { getSettings as bedroomSettings, times } from './bedroom.ts';
 import { db } from './db.ts';
+import { gymActivity } from './gym.ts';
 import { localDate } from './plans.ts';
 import { routineItems } from './routines.ts';
 import { getDoc, getProfile, setDoc } from './townhall.ts';
@@ -67,6 +68,12 @@ function events(): XpEvent[] {
     'SELECT i.routine, c.period, c.done_at FROM routine_check c JOIN routine_item i ON i.id = c.item_id');
   for (const c of checks) add(c.done_at, ROUTINE_SKILL[c.routine], 5, `Routine: ${c.routine === 'winddown' ? 'wind-down' : c.routine}`);
   for (const f of finishedRoutines()) add(f.at, ROUTINE_SKILL[f.routine], 20, `Finished your ${f.routine === 'winddown' ? 'wind-down' : f.routine === 'weekly' ? 'Sunday reset' : 'morning'} routine ✨`);
+  // Gym: showing up, personal bests, step goals and hitting the weekly target.
+  const gym = gymActivity();
+  for (const w of gym.workouts) add(w.finished_at ?? w.started_at ?? `${w.date}T18:00:00`, 'athlete', 20, `Workout: ${w.name}`);
+  for (const p of gym.prs) add(p.at, 'athlete', 10, `New PR: ${p.name} 🏆`);
+  for (const d of gym.steps) add(`${d.date}T21:00:00`, 'athlete', 5, `Step goal on ${d.date}`);
+  for (const m of gym.weeksHit) add(`${m}T12:00:00`, 'athlete', 25, `Weekly workout target, week of ${m} 🔥`);
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -85,7 +92,7 @@ function finishedRoutines(): Array<{ routine: RoutineId; period: string; at: str
 // ---------------------------------------------------------------- badges
 
 interface BadgeDef { id: string; name: string; emoji: string; how: string; test: (c: Counts) => boolean }
-interface Counts { missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
+interface Counts { workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
 
 const BADGES: BadgeDef[] = [
   { id: 'first-mission', name: 'Mission accepted', emoji: '🕵️', how: 'Finish your first mission', test: (c) => c.missions >= 1 },
@@ -108,6 +115,12 @@ const BADGES: BadgeDef[] = [
   { id: 'sprint-12', name: 'Sprint finisher', emoji: '🏁', how: 'Review all 12 weeks of a sprint', test: (c) => c.weekReviews >= 12 },
   { id: 'winddown-7', name: 'Wind-down queen', emoji: '🛁', how: 'Finish the wind-down routine 7 times', test: (c) => c.windDowns >= 7 },
   { id: 'morning-7', name: 'Early bird', emoji: '🌅', how: 'Finish the morning routine 7 times', test: (c) => c.mornings >= 7 },
+  { id: 'first-workout', name: 'First rep', emoji: '🏋🏾‍♀️', how: 'Log your first workout', test: (c) => c.workouts >= 1 },
+  { id: 'workouts-25', name: 'Gym regular', emoji: '💪', how: 'Log 25 workouts', test: (c) => c.workouts >= 25 },
+  { id: 'workouts-100', name: 'Iron Anna', emoji: '🦾', how: 'Log 100 workouts', test: (c) => c.workouts >= 100 },
+  { id: 'prs-10', name: 'PR machine', emoji: '🏆', how: 'Set 10 personal bests', test: (c) => c.prs >= 10 },
+  { id: 'gym-streak-4', name: 'Consistency queen', emoji: '🔥', how: 'Hit your weekly workout target 4 weeks in a row', test: (c) => c.gymStreak >= 4 },
+  { id: 'gym-streak-12', name: 'Unstoppable', emoji: '⚡', how: 'Hit your weekly workout target 12 weeks in a row', test: (c) => c.gymStreak >= 12 },
   { id: 'level-5', name: 'Rising star', emoji: '⭐', how: 'Reach level 5', test: (c) => c.level >= 5 },
   { id: 'level-10', name: 'City icon', emoji: '🌟', how: 'Reach level 10', test: (c) => c.level >= 10 },
   { id: 'level-20', name: 'Mayor of MiniAnnapolis', emoji: '👸🏾', how: 'Reach level 20', test: (c) => c.level >= 20 },
@@ -130,7 +143,11 @@ function counts(level: number): Counts {
     prev = s.night;
   }
   const fin = finishedRoutines();
+  const gym = gymActivity();
   return {
+    workouts: gym.workouts.length,
+    prs: gym.prs.length,
+    gymStreak: gym.bestStreak,
     missions: n('SELECT COUNT(*) AS n FROM mission WHERE done = 1 AND dropped = 0'),
     focusMin: n("SELECT COALESCE(SUM(ROUND((julianday(ended_at) - julianday(started_at)) * 1440)), 0) AS n FROM focus_session WHERE ended_at IS NOT NULL"),
     plans: n('SELECT COUNT(*) AS n FROM day_plan WHERE planned_at IS NOT NULL'),
@@ -186,7 +203,7 @@ export function checkProgress() {
   const last = getDoc<number>('last_level', 0);
   if (p.level > last) {
     if (!first && last > 0) {
-      const opened = (Object.keys(UNLOCK_LEVEL) as BuildingId[]).filter((id) => UNLOCK_LEVEL[id] > last && UNLOCK_LEVEL[id] <= p.level).map((id) => BUILDINGS[id].name);
+      const opened = (Object.keys(UNLOCK_LEVEL) as BuildingId[]).filter((id) => BUILT.includes(id) && UNLOCK_LEVEL[id] > last && UNLOCK_LEVEL[id] <= p.level).map((id) => BUILDINGS[id].name);
       note(`Level up! You're Lv ${p.level} ✨${opened.length ? ` Unlocked: ${opened.join(', ')}` : ''}`);
     }
     setDoc('last_level', p.level);

@@ -9,7 +9,7 @@ import { getCalendar, startCalendarSync, syncCalendars } from './calendar/sync.t
 import { getPlan, planStats, savePlan } from './plans.ts';
 import * as th from './townhall.ts';
 import { draftProfile, questIsEmpty } from './quest.ts';
-import { aiErrorMessage } from './ai.ts';
+import { aiErrorMessage, usageSummary } from './ai.ts';
 import { getRadio, setRadioPlaylist } from './radio.ts';
 import { createFriend, deleteFriend, listFriends, updateFriend } from './friends.ts';
 import { readFileSync } from 'node:fs';
@@ -19,6 +19,7 @@ import * as voice from './voice.ts';
 import * as bedroom from './bedroom.ts';
 import * as routines from './routines.ts';
 import * as xp from './xp.ts';
+import * as gym from './gym.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -339,14 +340,49 @@ app.post('/api/activity', async (c) => hqRoute(c, async () => {
   xp.checkProgress();
 }));
 app.get('/api/profile', (c) => c.json(xp.profile()));
+app.get('/api/claude-usage', (c) => c.json({
+  ...usageSummary(),
+  autoNews: news.getSettings().auto,
+  autoVisualise: bedroom.getSettings().autoVisualise,
+}));
+
+// ---------------------------------------------------------------- Gym
+
+type Body = Record<string, unknown>;
+const body = async (c: Context) => ((await c.req.json().catch(() => ({}))) ?? {}) as Body;
+app.get('/api/gym', (c) => c.json(gym.gymState()));
+app.put('/api/gym/settings', async (c) => hqRoute(c, async () => gym.saveSettings(await body(c))));
+app.post('/api/gym/exercises', async (c) => hqRoute(c, async () => gym.createExercise(await body(c))));
+app.put('/api/gym/exercises/:id', async (c) => hqRoute(c, async () => gym.updateExercise(id(c.req.param('id')), await body(c))));
+app.post('/api/gym/templates', async (c) => hqRoute(c, async () => gym.saveTemplate(null, await body(c))));
+app.put('/api/gym/templates/:id', async (c) => hqRoute(c, async () => gym.saveTemplate(id(c.req.param('id')), await body(c))));
+app.delete('/api/gym/templates/:id', (c) => hqRoute(c, () => gym.deleteTemplate(id(c.req.param('id')))));
+app.post('/api/gym/workouts', async (c) => hqRoute(c, async () => gym.startWorkout(await body(c))));
+app.post('/api/gym/workouts/quick', async (c) => hqRoute(c, async () => { const w = gym.logQuick(await body(c)); xp.checkProgress(); return w; }));
+app.get('/api/gym/workouts/:id', (c) => hqRoute(c, () => gym.getWorkout(id(c.req.param('id')))));
+app.put('/api/gym/workouts/:id', async (c) => hqRoute(c, async () => gym.updateWorkout(id(c.req.param('id')), await body(c))));
+app.delete('/api/gym/workouts/:id', (c) => hqRoute(c, () => { gym.deleteWorkout(id(c.req.param('id'))); }));
+app.post('/api/gym/workouts/:id/finish', (c) => hqRoute(c, () => { const w = gym.finishWorkout(id(c.req.param('id'))); xp.checkProgress(); return w; }));
+app.post('/api/gym/workouts/:id/discard', (c) => hqRoute(c, () => gym.discardWorkout(id(c.req.param('id')))));
+app.post('/api/gym/workouts/:id/template', async (c) => hqRoute(c, async () => gym.templateFromWorkout(id(c.req.param('id')), (await body(c)).name)));
+app.post('/api/gym/workouts/:id/exercises', async (c) => hqRoute(c, async () => gym.addExerciseToWorkout(id(c.req.param('id')), await body(c))));
+app.delete('/api/gym/workouts/:id/exercises/:eid', (c) => hqRoute(c, () => gym.removeExerciseFromWorkout(id(c.req.param('id')), id(c.req.param('eid')))));
+app.post('/api/gym/workouts/:id/exercises/:eid/sets', (c) => hqRoute(c, () => gym.addSet(id(c.req.param('id')), id(c.req.param('eid')))));
+app.put('/api/gym/sets/:id', async (c) => hqRoute(c, async () => gym.updateSet(id(c.req.param('id')), await body(c))));
+app.delete('/api/gym/sets/:id', (c) => hqRoute(c, () => gym.deleteSet(id(c.req.param('id')))));
+app.post('/api/gym/garmin/connect', (c) => hqRoute(c, () => gym.garminConnect()));
+app.post('/api/gym/garmin/code', async (c) => hqRoute(c, async () => gym.garminCode((await body(c)).code)));
+app.post('/api/gym/garmin/sync', (c) => hqRoute(c, async () => { const s = await gym.garminSync(); xp.checkProgress(); return s; }));
+app.delete('/api/gym/garmin', (c) => hqRoute(c, () => gym.garminDisconnect()));
 
 startCalendarSync();
 hq.resumeSessions();
 news.startNewsSchedule();
 bedroom.startBedroomSchedule();
+gym.startGarminSchedule();
 // Each minute: routine reminders, new badges and level-ups.
 const progressTick = () => {
-  try { routines.routineReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
+  try { routines.routineReminders(); gym.gymReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
 };
 setInterval(progressTick, 60_000);
 setTimeout(progressTick, 4_000);
