@@ -14,7 +14,12 @@ import numpy as np
 
 def main():
     job = json.load(sys.stdin)
+    import mlx.core as mx
     from mlx_audio.tts.utils import load_model
+
+    # MLX keeps freed GPU buffers for reuse, and over a long broadcast that grew past 25 GB,
+    # big enough for macOS to kill the worker. Cap the cache and empty it after each chunk.
+    mx.set_cache_limit(1 << 30)
 
     model = load_model(job["model"])
     os.makedirs(job["out_dir"], exist_ok=True)
@@ -28,6 +33,8 @@ def main():
         audio = np.concatenate(parts) if parts else np.zeros(1, dtype=np.float32)
         pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
         write_wav(os.path.join(job["out_dir"], f"{i:03d}.wav"), pcm, sr)
+        del parts, audio
+        mx.clear_cache()
         print(json.dumps({"done": i + 1, "of": len(chunks), "sample_rate": sr}), flush=True)
 
 

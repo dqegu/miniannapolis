@@ -78,11 +78,16 @@ export function cloneSpeak(chunks: string[], outDir: string, onProgress?: (done:
     });
     p.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-4000); });
     p.on('error', (e) => { clearTimeout(timer); reject(e); });
-    p.on('close', (code) => {
+    p.on('close', (code, signal) => {
       clearTimeout(timer);
       if (code === 0) return resolve(chunks.map((_, i) => join(outDir, `${String(i).padStart(3, '0')}.wav`)));
-      const last = err.trim().split('\n').filter((l) => !/it\/s\]|Fetching|Warning/.test(l)).slice(-2).join(' ');
-      reject(new Error(`Your voice engine stopped${last ? `: ${last.slice(0, 200)}` : ''}`));
+      // Skip progress bars and harmless library notices, so the real error shows.
+      const last = err.trim().split('\n')
+        .filter((l) => l.trim() && !/it\/s\]|Fetching|Warning|\[transformers\]|Initialized|Loaded speech/.test(l))
+        .slice(-2).join(' ');
+      const how = signal ? `it was stopped (${signal})` : `exit ${code}`;
+      console.warn(`[voice] engine ended: ${how}\n${err.slice(-2000)}`);
+      reject(new Error(`Your voice engine stopped, ${how}${last ? `: ${last.slice(0, 200)}` : ''}`));
     });
     p.stdin.end(JSON.stringify({ model: CLONE_MODEL, ref_audio: SAMPLE, ref_text: profile.refText, chunks, out_dir: outDir }));
   });
