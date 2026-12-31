@@ -466,7 +466,8 @@ export function deleteTemplate(id: number) {
 // ---------------------------------------------------------------- streaks & counting
 
 /** Workouts that count: finished manual ones and Garmin activities (short strolls don't). */
-const COUNTED = `(finished_at IS NOT NULL OR source = 'garmin') AND NOT (type IN ('walking', 'casual_walking') AND COALESCE(duration_s, 0) < 1800)`;
+/** What counts as a workout: not short walks, and not mindfulness sessions from the watch (those belong to a calmer building). */
+const COUNTED = `(finished_at IS NOT NULL OR source = 'garmin') AND NOT (type IN ('walking', 'casual_walking') AND COALESCE(duration_s, 0) < 1800) AND type NOT IN ('meditation', 'breathwork', 'mindfulness')`;
 export const countedWorkouts = () => all<{ id: number; date: string; name: string; type: string; finished_at: string | null; started_at: string | null; source: string }>(
   `SELECT id, date, name, type, finished_at, started_at, source FROM workout WHERE ${COUNTED} ORDER BY date, id`);
 
@@ -668,7 +669,7 @@ export function applyGarmin(r: { activities?: GarminActivity[]; days?: GarminDay
     hrv_status = excluded.hrv_status, synced_at = excluded.synced_at`);
   const at = new Date().toISOString();
   for (const d of r.days ?? []) up.run(d.date, d.steps, d.stepGoal, d.restingHr, d.activeKcal, d.bodyBattery, d.sleepS, d.sleepScore, d.hrv, d.hrvStatus, at);
-  const counts = (a: GarminActivity) => !(['walking', 'casual_walking'].includes(a.type) && (a.durationS ?? 0) < 1800);
+  const counts = (a: GarminActivity) => !(['walking', 'casual_walking'].includes(a.type) && (a.durationS ?? 0) < 1800) && !['meditation', 'breathwork', 'mindfulness'].includes(a.type);
   if (!quiet) for (const a of fresh.filter(counts).slice(0, 3)) note('plane', `${activityEmoji(a.type)} Garmin: ${a.name}${a.durationS ? ` · ${Math.round(a.durationS / 60)} min` : ''} logged`);
 }
 

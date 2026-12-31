@@ -49,8 +49,8 @@ export const BUILDINGS: Record<BuildingId, BuildingInfo> = {
   radio: { id: 'radio', name: 'Radio Station', emoji: '📻', district: 'productivity', phase: 1, tagline: 'MA FM: your Spotify playlist, or 90s and 2000s movie songs', onPhone: true },
   bedroom: { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', district: 'manifestation', phase: 1, tagline: 'Day review, sleep visualisation and bedtime', onPhone: true },
   'post-office': { id: 'post-office', name: 'Post Office', emoji: '📮', district: 'productivity', phase: 2, tagline: 'Email triage and people to reply to', onPhone: true },
-  restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Meal prep plans, recipes and freezer', onPhone: false },
-  market: { id: 'market', name: 'Market', emoji: '🛒', district: 'productivity', phase: 2, tagline: 'Shopping list minus what you have', onPhone: true },
+  restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Weekly meal plan, batch cooking, recipes, macros and freezer', onPhone: false },
+  market: { id: 'market', name: 'Market', emoji: '🛒', district: 'productivity', phase: 2, tagline: 'Shopping list from the meal plan, minus what you have', onPhone: true },
   gym: { id: 'gym', name: 'Gym', emoji: '🏋️', district: 'productivity', phase: 2, tagline: 'Workouts, progressive overload, streaks and Garmin', onPhone: true },
   library: { id: 'library', name: 'Library', emoji: '📚', district: 'productivity', phase: 3, tagline: 'Books, papers, films, Obsidian and Goodreads', onPhone: false },
   bank: { id: 'bank', name: 'Bank', emoji: '🏦', district: 'productivity', phase: 3, tagline: 'Budget, savings and nquant revenue', onPhone: false },
@@ -697,7 +697,7 @@ export interface BedroomState {
 export type RoutineId = 'morning' | 'winddown' | 'weekly';
 
 /** Things MA can tick for you when you do them in the app. */
-export type RoutineAuto = 'broadcast' | 'plan-today' | 'review' | 'journal' | 'plan-tomorrow' | 'visualisation' | 'in-bed' | 'week-review' | 'plan-week' | 'inbox-zero' | 'workout';
+export type RoutineAuto = 'broadcast' | 'plan-today' | 'review' | 'journal' | 'plan-tomorrow' | 'visualisation' | 'in-bed' | 'week-review' | 'plan-week' | 'inbox-zero' | 'workout' | 'meal-plan';
 
 export const ROUTINE_AUTO_LABELS: Record<RoutineAuto, string> = {
   broadcast: 'when you play the morning broadcast',
@@ -711,6 +711,7 @@ export const ROUTINE_AUTO_LABELS: Record<RoutineAuto, string> = {
   'plan-week': "when next week's sprint actions are planned",
   'inbox-zero': 'when the HQ inbox is empty',
   workout: 'when a workout is logged at the Gym (or synced from Garmin)',
+  'meal-plan': 'when 4+ meals are planned for the week at the Restaurant',
 };
 
 export interface RoutineItem {
@@ -751,7 +752,7 @@ export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string
   dreamer: { name: 'Dreamer', emoji: '🌙', from: 'Day reviews, journalling, visualisations, bedtime, goals and your dream life', live: true },
   scholar: { name: 'Scholar', emoji: '📚', from: 'Listening to the news (and the Library and University, later)', live: true },
   athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, sets, PRs and step goals at the Gym', live: true },
-  chef: { name: 'Chef', emoji: '🍳', from: 'Meal prep, when the Restaurant opens', live: false },
+  chef: { name: 'Chef', emoji: '🍳', from: 'Meal plans, batch cooking, recipes and ratings at the Restaurant', live: true },
   creator: { name: 'Creator', emoji: '🎨', from: 'Projects and making things, later', live: false },
 };
 
@@ -790,7 +791,7 @@ export interface Profile {
 }
 
 /** Buildings whose insides have been built (the rest show scaffolding). */
-export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom', 'gym'];
+export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom', 'gym', 'restaurant', 'market'];
 
 // ---------------------------------------------------------------- Gym
 
@@ -913,4 +914,144 @@ export interface GymState {
   exercises: Exercise[];
   overload: OverloadHint[];
   totals: { workouts: number; prs: number };
+}
+
+// ---------------------------------------------------------------- Restaurant + Market
+
+export type MealSlot = 'lunch' | 'dinner';
+export type RecipeMeal = MealSlot | 'both';
+export type Aisle = 'veg' | 'chilled' | 'bakery' | 'cupboard' | 'spices' | 'frozen' | 'drinks' | 'household' | 'other';
+
+export const AISLES: Record<Aisle, { name: string; emoji: string }> = {
+  veg: { name: 'Fruit & veg', emoji: '🥬' },
+  chilled: { name: 'Dairy, eggs & chilled', emoji: '🧀' },
+  bakery: { name: 'Bakery', emoji: '🥖' },
+  cupboard: { name: 'Tins, jars & dry', emoji: '🥫' },
+  spices: { name: 'Herbs, spices & oils', emoji: '🧂' },
+  frozen: { name: 'Frozen', emoji: '🧊' },
+  drinks: { name: 'Drinks', emoji: '🧃' },
+  household: { name: 'Household', emoji: '🧻' },
+  other: { name: 'Other', emoji: '🛍️' },
+};
+export const AISLE_ORDER: Aisle[] = ['veg', 'bakery', 'chilled', 'cupboard', 'spices', 'frozen', 'drinks', 'household', 'other'];
+
+/** Per portion (recipes) or per 100 g (foods). */
+export interface Macros { kcal: number; protein: number; carbs: number; fat: number; fibre: number }
+
+export interface Food extends Macros {
+  key: string;
+  label: string;
+  /** builtin: MA's own list; off: Open Food Facts; you: typed or corrected by you. */
+  source: 'builtin' | 'off' | 'you';
+  /** Grams in one (an onion, an egg…). */
+  unitG: number | null;
+}
+
+export interface RecipeIngredient {
+  id: number;
+  line: string;
+  qty: number | null;
+  unit: string;
+  name: string;
+  /** Grams per batch at the recipe's own servings. */
+  grams: number | null;
+  gramsGuessed: boolean;
+  aisle: Aisle;
+  food: Food | null;
+  /** Still being looked up in the food database. */
+  pending: boolean;
+}
+
+export interface RecipeRating { id: number; rating: number; note: string; at: string }
+
+export interface Recipe {
+  id: number;
+  name: string;
+  url: string;
+  image: string;
+  servings: number;
+  minutes: number | null;
+  meal: RecipeMeal;
+  steps: string[];
+  notes: string;
+  ingredients: RecipeIngredient[];
+  /** Per portion. */
+  macros: Macros;
+  macrosFrom: 'you' | 'site' | 'ingredients';
+  /** Ingredients that couldn't be counted (no food match or no amount). */
+  uncounted: number;
+  rating: number | null;
+  ratings: RecipeRating[];
+  lastPlanned: string | null;
+  timesCooked: number;
+  /** Taste score for suggestions. */
+  score: number;
+}
+
+export interface FreezerItem { id: number; recipeId: number | null; name: string; portions: number; frozenOn: string; reserved: number; macros: Macros | null }
+
+export interface PlanSlot {
+  date: string;
+  slot: MealSlot;
+  recipeId: number | null;
+  freezerId: number | null;
+  /** Free text, e.g. "Out with friends". */
+  note: string;
+  name: string;
+  macros: Macros | null;
+  eaten: boolean;
+  /** The batch for this meal has been cooked. */
+  prepped: boolean;
+}
+
+export interface CookItem {
+  recipeId: number;
+  name: string;
+  /** Portions the plan needs this week. */
+  needed: number;
+  /** Extra to freeze. */
+  extra: number;
+  servings: number;
+  minutes: number | null;
+  cookedAt: string | null;
+  madePortions: number | null;
+  days: string[];
+}
+
+export interface KitchenSettings { freezerLow: number }
+
+export interface KitchenState {
+  settings: KitchenSettings;
+  week: string;
+  days: Array<{ date: string; lunch: PlanSlot; dinner: PlanSlot; totals: Macros }>;
+  cook: CookItem[];
+  recipes: Recipe[];
+  freezer: FreezerItem[];
+  freezerPortions: number;
+  lookingUp: number;
+  planned: number;
+}
+
+export interface ShoppingItem {
+  key: string;
+  name: string;
+  /** e.g. "450 g", "2", "1 tin + 200 g". */
+  amount: string;
+  aisle: Aisle;
+  checked: boolean;
+  /** Typed in yourself rather than from the plan. */
+  extra: boolean;
+  extraId: number | null;
+  from: string[];
+}
+
+export interface PantryItem { key: string; name: string; aisle: Aisle }
+
+export interface MarketState {
+  week: string;
+  items: ShoppingItem[];
+  /** On the plan, but you said you already have them. */
+  have: ShoppingItem[];
+  pantry: PantryItem[];
+  left: number;
 }

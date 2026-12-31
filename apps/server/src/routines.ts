@@ -2,6 +2,7 @@ import type { MANotification, NotificationsState, Routine, RoutineAuto, RoutineI
 import { ROUTINE_AUTO_LABELS } from '@ma/shared';
 import { getSettings as bedroomSettings, nightOf, times } from './bedroom.ts';
 import { db } from './db.ts';
+import { mealsPlanned } from './kitchen.ts';
 import { localDate } from './plans.ts';
 import { currentSprint, getDoc, setDoc, weekOf } from './townhall.ts';
 
@@ -47,7 +48,7 @@ const DEFAULT_ITEMS: Record<RoutineId, Array<[string, RoutineAuto | null]>> = {
   weekly: [
     ['Sunday review in the Town Hall', 'week-review'],
     ["Plan next week's sprint actions", 'plan-week'],
-    ['Meal plan for the week', null],
+    ['Meal plan for the week', 'meal-plan'],
     ['Clear the HQ inbox', 'inbox-zero'],
     ['Look over your goals and dream life', null],
   ],
@@ -112,7 +113,9 @@ function autoDone(auto: RoutineAuto, period: string): boolean {
       return week >= 1 && one('SELECT 1 FROM weekly_action WHERE sprint_id = ? AND week = ?', s.id, week);
     }
     case 'inbox-zero': return !one('SELECT 1 FROM capture LIMIT 1');
-    case 'workout': return one("SELECT 1 FROM workout WHERE date = ? AND (finished_at IS NOT NULL OR source = 'garmin')", period);
+    case 'workout': return one("SELECT 1 FROM workout WHERE date = ? AND (finished_at IS NOT NULL OR source = 'garmin') AND type NOT IN ('meditation', 'breathwork', 'mindfulness')", period);
+    // The Sunday reset plans the week ahead, so either week counts.
+    case 'meal-plan': return mealsPlanned(period) >= 4 || mealsPlanned(addDays(period, 7)) >= 4;
   }
 }
 

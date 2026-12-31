@@ -20,6 +20,7 @@ import * as bedroom from './bedroom.ts';
 import * as routines from './routines.ts';
 import * as xp from './xp.ts';
 import * as gym from './gym.ts';
+import * as kitchen from './kitchen.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -375,14 +376,47 @@ app.post('/api/gym/garmin/code', async (c) => hqRoute(c, async () => gym.garminC
 app.post('/api/gym/garmin/sync', (c) => hqRoute(c, async () => { const s = await gym.garminSync(); xp.checkProgress(); return s; }));
 app.delete('/api/gym/garmin', (c) => hqRoute(c, () => gym.garminDisconnect()));
 
+// ---------------------------------------------------------------- Restaurant + Market
+
+const wk = (c: Context) => c.req.query('week') ?? undefined;
+app.get('/api/kitchen', (c) => c.json(kitchen.kitchenState(wk(c))));
+app.put('/api/kitchen/settings', async (c) => hqRoute(c, async () => kitchen.saveSettings(await body(c))));
+app.post('/api/kitchen/recipes', async (c) => hqRoute(c, async () => { const r = kitchen.saveRecipe(null, await body(c)); xp.checkProgress(); return r; }));
+app.post('/api/kitchen/recipes/import', async (c) => hqRoute(c, async () => { const r = await kitchen.importRecipe((await body(c)).url); xp.checkProgress(); return r; }));
+app.get('/api/kitchen/recipes/:id', (c) => hqRoute(c, () => kitchen.getRecipe(id(c.req.param('id')))));
+app.put('/api/kitchen/recipes/:id', async (c) => hqRoute(c, async () => kitchen.saveRecipe(id(c.req.param('id')), await body(c))));
+app.delete('/api/kitchen/recipes/:id', (c) => hqRoute(c, () => kitchen.deleteRecipe(id(c.req.param('id')))));
+app.post('/api/kitchen/recipes/:id/rate', async (c) => hqRoute(c, async () => { const r = kitchen.rateRecipe(id(c.req.param('id')), await body(c)); xp.checkProgress(); return r; }));
+app.delete('/api/kitchen/ratings/:id', (c) => hqRoute(c, () => kitchen.deleteRating(id(c.req.param('id')))));
+app.put('/api/kitchen/ingredients/:id', async (c) => hqRoute(c, async () => kitchen.updateIngredient(id(c.req.param('id')), await body(c))));
+app.put('/api/kitchen/foods', async (c) => hqRoute(c, async () => kitchen.saveFood(await body(c))));
+app.post('/api/kitchen/foods/retry', async (c) => hqRoute(c, async () => kitchen.retryFood(String((await body(c)).key ?? ''))));
+app.put('/api/kitchen/plan/:date/:slot', async (c) => hqRoute(c, async () => { kitchen.setSlot(c.req.param('date'), c.req.param('slot'), await body(c)); xp.checkProgress(); }));
+app.post('/api/kitchen/plan/:date/:slot/eaten', async (c) => hqRoute(c, async () => kitchen.setEaten(c.req.param('date'), c.req.param('slot'), !!(await body(c)).eaten)));
+app.post('/api/kitchen/plan/copy', async (c) => hqRoute(c, async () => { const b = await body(c); kitchen.copyWeek(String(b.from), String(b.to)); }));
+app.put('/api/kitchen/cook/:week/:rid', async (c) => hqRoute(c, async () => kitchen.setExtra(c.req.param('week'), id(c.req.param('rid')), (await body(c)).extra)));
+app.post('/api/kitchen/cook/:week/:rid', async (c) => hqRoute(c, async () => { kitchen.markCooked(c.req.param('week'), id(c.req.param('rid')), await body(c)); xp.checkProgress(); }));
+app.delete('/api/kitchen/cook/:week/:rid', (c) => hqRoute(c, () => kitchen.undoCooked(c.req.param('week'), id(c.req.param('rid')))));
+app.post('/api/kitchen/freezer', async (c) => hqRoute(c, async () => kitchen.addFreezer(await body(c))));
+app.put('/api/kitchen/freezer/:id', async (c) => hqRoute(c, async () => kitchen.updateFreezer(id(c.req.param('id')), await body(c))));
+app.delete('/api/kitchen/freezer/:id', (c) => hqRoute(c, () => kitchen.deleteFreezer(id(c.req.param('id')))));
+app.get('/api/market', (c) => c.json(kitchen.marketState(wk(c))));
+app.post('/api/market/check', async (c) => hqRoute(c, async () => { const b = await body(c); kitchen.checkItem(String(b.week ?? ''), String(b.key ?? ''), !!b.checked); }));
+app.post('/api/market/extras', async (c) => hqRoute(c, async () => { const b = await body(c); kitchen.addExtra(String(b.week ?? ''), b); }));
+app.delete('/api/market/extras/:id', (c) => hqRoute(c, () => kitchen.deleteExtra(id(c.req.param('id')))));
+app.post('/api/market/pantry', async (c) => hqRoute(c, async () => kitchen.addPantry(await body(c))));
+app.delete('/api/market/pantry', async (c) => hqRoute(c, async () => kitchen.removePantry(String((await body(c)).key ?? ''))));
+app.post('/api/market/finish', async (c) => hqRoute(c, async () => kitchen.finishShop(String((await body(c)).week ?? ''))));
+
 startCalendarSync();
 hq.resumeSessions();
 news.startNewsSchedule();
 bedroom.startBedroomSchedule();
 gym.startGarminSchedule();
+kitchen.startKitchenSchedule();
 // Each minute: routine reminders, new badges and level-ups.
 const progressTick = () => {
-  try { routines.routineReminders(); gym.gymReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
+  try { routines.routineReminders(); gym.gymReminders(); kitchen.kitchenReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
 };
 setInterval(progressTick, 60_000);
 setTimeout(progressTick, 4_000);

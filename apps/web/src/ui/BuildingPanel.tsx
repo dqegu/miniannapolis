@@ -7,12 +7,14 @@ import { HQ } from './HQ';
 import { NewsStudio } from './NewsStudio';
 import { Bedroom } from './Bedroom';
 import { Gym } from './Gym';
+import { Market } from './Market';
+import { Restaurant } from './Restaurant';
 
 export function BuildingPanel({ id, profile, onClose }: { id: BuildingId; profile: Profile | null; onClose: () => void }) {
   const level = profile?.level ?? 1;
   const b = BUILDINGS[id];
   const p = PERSONAS[id];
-  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : id === 'gym' ? Gym : null;
+  const Built = id === 'clock-tower' ? ClockTower : id === 'town-hall' ? TownHall : id === 'radio' ? RadioStation : id === 'hq' ? HQ : id === 'news-studio' ? NewsStudio : id === 'bedroom' ? Bedroom : id === 'gym' ? Gym : id === 'restaurant' ? Restaurant : id === 'market' ? Market : null;
   const need = UNLOCK_LEVEL[id];
   // Built, but opens once you reach its level.
   const locked = !!Built && level < need;

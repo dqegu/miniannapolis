@@ -2,6 +2,7 @@ import { BUILDINGS, BUILT, SKILLS, UNLOCK_LEVEL, type Badge, type BuildingId, ty
 import { getSettings as bedroomSettings, times } from './bedroom.ts';
 import { db } from './db.ts';
 import { gymActivity } from './gym.ts';
+import { chefActivity } from './kitchen.ts';
 import { localDate } from './plans.ts';
 import { routineItems } from './routines.ts';
 import { getDoc, getProfile, setDoc } from './townhall.ts';
@@ -74,6 +75,12 @@ function events(): XpEvent[] {
   for (const p of gym.prs) add(p.at, 'athlete', 10, `New PR: ${p.name} 🏆`);
   for (const d of gym.steps) add(`${d.date}T21:00:00`, 'athlete', 5, `Step goal on ${d.date}`);
   for (const m of gym.weeksHit) add(`${m}T12:00:00`, 'athlete', 25, `Weekly workout target, week of ${m} 🔥`);
+  // Restaurant: cooking, planning a week, adding and rating recipes.
+  const chef = chefActivity();
+  for (const c of chef.cooks) add(c.at, 'chef', 20, `Batch cooked: ${c.name}`);
+  for (const w of chef.weeks) add(w.at, 'chef', 25, `Meal plan for the week of ${w.week} 🍽️`);
+  for (const r of chef.recipes) add(r.at, 'chef', 5, `New recipe: ${r.name}`);
+  for (const r of chef.ratings) add(r.at, 'chef', 3, `Rated ${r.name}`);
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -92,7 +99,7 @@ function finishedRoutines(): Array<{ routine: RoutineId; period: string; at: str
 // ---------------------------------------------------------------- badges
 
 interface BadgeDef { id: string; name: string; emoji: string; how: string; test: (c: Counts) => boolean }
-interface Counts { workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
+interface Counts { cooks: number; recipes: number; frozen: number; mealWeeks: number; workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
 
 const BADGES: BadgeDef[] = [
   { id: 'first-mission', name: 'Mission accepted', emoji: '🕵️', how: 'Finish your first mission', test: (c) => c.missions >= 1 },
@@ -121,6 +128,11 @@ const BADGES: BadgeDef[] = [
   { id: 'prs-10', name: 'PR machine', emoji: '🏆', how: 'Set 10 personal bests', test: (c) => c.prs >= 10 },
   { id: 'gym-streak-4', name: 'Consistency queen', emoji: '🔥', how: 'Hit your weekly workout target 4 weeks in a row', test: (c) => c.gymStreak >= 4 },
   { id: 'gym-streak-12', name: 'Unstoppable', emoji: '⚡', how: 'Hit your weekly workout target 12 weeks in a row', test: (c) => c.gymStreak >= 12 },
+  { id: 'first-cook', name: 'Kitchen debut', emoji: '🍳', how: 'Batch cook your first recipe', test: (c) => c.cooks >= 1 },
+  { id: 'cooks-20', name: 'Batch queen', emoji: '🥘', how: 'Batch cook 20 times', test: (c) => c.cooks >= 20 },
+  { id: 'recipes-10', name: 'Recipe collector', emoji: '📖', how: 'Save 10 recipes', test: (c) => c.recipes >= 10 },
+  { id: 'frozen-20', name: 'Freezer stocked', emoji: '🧊', how: 'Freeze 20 extra portions', test: (c) => c.frozen >= 20 },
+  { id: 'meal-weeks-4', name: 'Menu maestro', emoji: '🍽️', how: 'Plan 4 weeks of meals', test: (c) => c.mealWeeks >= 4 },
   { id: 'level-5', name: 'Rising star', emoji: '⭐', how: 'Reach level 5', test: (c) => c.level >= 5 },
   { id: 'level-10', name: 'City icon', emoji: '🌟', how: 'Reach level 10', test: (c) => c.level >= 10 },
   { id: 'level-20', name: 'Mayor of MiniAnnapolis', emoji: '👸🏾', how: 'Reach level 20', test: (c) => c.level >= 20 },
@@ -144,7 +156,12 @@ function counts(level: number): Counts {
   }
   const fin = finishedRoutines();
   const gym = gymActivity();
+  const chef = chefActivity();
   return {
+    cooks: chef.cooks.length,
+    recipes: chef.recipes.length,
+    frozen: chef.frozen,
+    mealWeeks: chef.weeks.length,
     workouts: gym.workouts.length,
     prs: gym.prs.length,
     gymStreak: gym.bestStreak,

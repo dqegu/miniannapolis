@@ -1,4 +1,4 @@
-import type { Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { Food, KitchenSettings, KitchenState, Macros, MarketState, MealSlot, Recipe, RecipeMeal, Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -181,3 +181,36 @@ export interface ClaudeUsage {
   recent: Array<{ at: string; feature: string; input: number; output: number; cost: number; auto: boolean }>;
 }
 export const getClaudeUsage = () => json<ClaudeUsage>('/claude-usage');
+
+// ---------------------------------------------------------------- Restaurant + Market
+
+type Ok = { ok: true };
+const wq = (week?: string) => (week ? `?week=${week}` : '');
+export const getKitchen = (week?: string) => json<KitchenState>(`/kitchen${wq(week)}`);
+export const saveKitchenSettings = (s: Partial<KitchenSettings>) => json<KitchenSettings>('/kitchen/settings', put(s));
+export interface RecipeDraft { name?: string; servings?: number; minutes?: number | null; meal?: RecipeMeal; ingredients?: string; steps?: string; notes?: string; url?: string; macros?: Macros | null }
+export const createRecipe = (r: RecipeDraft) => json<Recipe>('/kitchen/recipes', post(r));
+export const importRecipe = (url: string) => json<Recipe>('/kitchen/recipes/import', post({ url }));
+export const saveRecipe = (id: number, r: RecipeDraft) => json<Recipe>(`/kitchen/recipes/${id}`, put(r));
+export const deleteRecipe = (id: number) => json<Ok>(`/kitchen/recipes/${id}`, { method: 'DELETE' });
+export const rateRecipe = (id: number, rating: number, note: string) => json<Recipe>(`/kitchen/recipes/${id}/rate`, post({ rating, note }));
+export const deleteRating = (id: number) => json<Ok>(`/kitchen/ratings/${id}`, { method: 'DELETE' });
+export const updateIngredient = (id: number, p: { grams?: number | null; name?: string }) => json<Recipe>(`/kitchen/ingredients/${id}`, put(p));
+export const saveFood = (f: Partial<Food> & { key: string }) => json<Ok>('/kitchen/foods', put(f));
+export const retryFood = (key: string) => json<Ok>('/kitchen/foods/retry', post({ key }));
+export const setSlot = (date: string, slot: MealSlot, p: { recipeId?: number; freezerId?: number; note?: string; clear?: boolean }) => json<Ok>(`/kitchen/plan/${date}/${slot}`, put(p));
+export const setEaten = (date: string, slot: MealSlot, eaten: boolean) => json<Ok>(`/kitchen/plan/${date}/${slot}/eaten`, post({ eaten }));
+export const copyWeek = (from: string, to: string) => json<Ok>('/kitchen/plan/copy', post({ from, to }));
+export const setCookExtra = (week: string, recipeId: number, extra: number) => json<Ok>(`/kitchen/cook/${week}/${recipeId}`, put({ extra }));
+export const markCooked = (week: string, recipeId: number, made?: number) => json<Ok>(`/kitchen/cook/${week}/${recipeId}`, post(made ? { made } : {}));
+export const undoCooked = (week: string, recipeId: number) => json<Ok>(`/kitchen/cook/${week}/${recipeId}`, { method: 'DELETE' });
+export const addFreezer = (p: { name?: string; portions: number; recipeId?: number }) => json<Ok>('/kitchen/freezer', post(p));
+export const updateFreezer = (id: number, p: { portions?: number; name?: string }) => json<Ok>(`/kitchen/freezer/${id}`, put(p));
+export const deleteFreezer = (id: number) => json<Ok>(`/kitchen/freezer/${id}`, { method: 'DELETE' });
+export const getMarket = (week?: string) => json<MarketState>(`/market${wq(week)}`);
+export const checkShopItem = (week: string, key: string, checked: boolean) => json<Ok>('/market/check', post({ week, key, checked }));
+export const addShopExtra = (week: string, name: string) => json<Ok>('/market/extras', post({ week, name }));
+export const deleteShopExtra = (id: number) => json<Ok>(`/market/extras/${id}`, { method: 'DELETE' });
+export const addPantry = (p: { key?: string; name: string; aisle?: string }) => json<Ok>('/market/pantry', post(p));
+export const removePantry = (key: string) => json<Ok>('/market/pantry', { method: 'DELETE', body: JSON.stringify({ key }) });
+export const finishShop = (week: string) => json<Ok>('/market/finish', post({ week }));
