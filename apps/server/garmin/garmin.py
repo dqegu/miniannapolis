@@ -135,7 +135,14 @@ def sync(req):
     while d <= end:
         days.append(day(g, d.isoformat()))
         d += timedelta(days=1)
-    reply({"ok": True, "activities": acts, "days": days})
+    # Weigh-ins (a Garmin scale, or weight typed into Garmin Connect). Garmin stores grams.
+    weights = []
+    body = safe(g.get_body_composition, start.isoformat(), end.isoformat()) or {}
+    for w in body.get("dateWeightList") or []:
+        kg, when = num(w.get("weight")), w.get("calendarDate")
+        if kg and when:
+            weights.append({"date": when, "kg": round(kg / 1000, 2) if kg > 500 else kg, "bodyFat": num(w.get("bodyFat"))})
+    reply({"ok": True, "activities": acts, "days": days, "weights": weights})
 
 
 def main():

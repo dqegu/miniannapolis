@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { MEAL_NAMES, MEAL_SLOTS } from '@ma/shared';
 import type { CookItem, Food, FreezerItem, KitchenState, Macros, MealSlot, PlanSlot, Recipe, RecipeIngredient, RecipeMeal } from '@ma/shared';
+import { Today } from './Diary';
+import { Goals } from './Goals';
 import * as api from './api';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -10,7 +13,9 @@ const addDays = (date: string, n: number) => {
 };
 const dayName = (date: string, style: 'short' | 'long' = 'short') => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: style });
 const dm = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const MEAL_LABEL: Record<RecipeMeal, string> = { lunch: 'Lunch', dinner: 'Dinner', both: 'Lunch or dinner' };
+const MEAL_LABEL: Record<RecipeMeal, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', both: 'Lunch or dinner', any: 'Any meal' };
+/** Recipes saved for this slot. */
+const fitsSlot = (meal: RecipeMeal, slot: MealSlot) => meal === slot || meal === 'any' || (meal === 'both' && (slot === 'lunch' || slot === 'dinner'));
 
 function Chef({ children }: { children: React.ReactNode }) {
   return (
@@ -55,13 +60,13 @@ export function MacroChips({ m, small }: { m: Macros | null; small?: boolean }) 
   );
 }
 
-type Tab = 'week' | 'recipes' | 'freezer';
+type Tab = 'today' | 'week' | 'recipes' | 'freezer' | 'goals';
 
 export function Restaurant() {
   const [week, setWeek] = useState<string | undefined>(undefined);
   const [state, setState] = useState<KitchenState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('week');
+  const [tab, setTab] = useState<Tab>('today');
   const [open, setOpen] = useState<number | null>(null);
   const reload = useCallback(async () => {
     try {
@@ -93,12 +98,14 @@ export function Restaurant() {
 
   return (
     <div className="ct kit">
-      <Chef>{greeting}</Chef>
+      {tab !== 'today' && tab !== 'goals' && <Chef>{greeting}</Chef>}
       <div className="ct-tabs gym-tabs">
-        {([['week', '📅 Week'], ['recipes', `📖 Recipes · ${state.recipes.length}`], ['freezer', `🧊 Freezer · ${state.freezerPortions}`]] as Array<[Tab, string]>).map(([id, label]) => (
+        {([['today', '📒 Today'], ['week', '📅 Plan'], ['recipes', '📖 Recipes'], ['freezer', `🧊 ${state.freezerPortions}`], ['goals', '🎯 Goals']] as Array<[Tab, string]>).map(([id, label]) => (
           <button key={id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
+      {tab === 'today' && <Today recipes={state.recipes} onGoals={() => setTab('goals')} reloadKitchen={reload} />}
+      {tab === 'goals' && <Goals />}
       {tab === 'week' && <Week state={state} setWeek={setWeek} reload={reload} openRecipe={(id) => { setOpen(id); setTab('recipes'); }} />}
       {tab === 'recipes' && <Recipes state={state} reload={reload} open={open} setOpen={setOpen} />}
       {tab === 'freezer' && <Freezer state={state} reload={reload} />}
@@ -135,11 +142,11 @@ function Week({ state, setWeek, reload, openRecipe }: { state: KitchenState; set
       <div className="ct-card kit-week">
         <WeekNav week={state.week} setWeek={setWeek} />
         <div className="kit-grid">
-          <div className="kit-grid-head"><span /><span>Lunch</span><span>Dinner</span></div>
+          <div className="kit-grid-head"><span />{MEAL_SLOTS.map((m) => <span key={m}>{m === 'breakfast' ? 'Bkfst' : m === 'snack' ? 'Snacks' : MEAL_NAMES[m]}</span>)}</div>
           {state.days.map((d) => (
             <div key={d.date} className={`kit-day ${d.date === t ? 'is-today' : ''}`}>
               <div className="kit-dayname"><strong>{dayName(d.date)}</strong>{d.totals.kcal > 0 && <small>{Math.round(d.totals.protein)}g P</small>}</div>
-              {(['lunch', 'dinner'] as MealSlot[]).map((slot) => (
+              {MEAL_SLOTS.map((slot) => (
                 <SlotCell key={slot} s={d[slot]} onPick={() => setPick(pick?.date === d.date && pick.slot === slot ? null : { date: d.date, slot })} picking={pick?.date === d.date && pick.slot === slot}
                   onEaten={(v) => act(() => api.setEaten(d.date, slot, v))} />
               ))}
@@ -147,7 +154,7 @@ function Week({ state, setWeek, reload, openRecipe }: { state: KitchenState; set
           ))}
         </div>
         {pick && <Picker state={state} at={pick} onClose={() => setPick(null)} reload={reload} openRecipe={openRecipe} />}
-        {avg && <p className="ct-muted kit-avg"><small>Planned meals average <b>{avg.protein}g protein</b> and <b>{avg.fibre}g fibre</b> a day (lunch + dinner).</small></p>}
+        {avg && <p className="ct-muted kit-avg"><small>Planned meals average <b>{avg.protein}g protein</b> and <b>{avg.fibre}g fibre</b> a day across the meals you’ve planned.</small></p>}
         {state.planned === 0 && (
           <div className="ct-row">
             <button className="ct-link" onClick={() => act(() => api.copyWeek(addDays(state.week, -7), state.week))}>↻ Copy last week’s plan</button>
@@ -187,7 +194,7 @@ function Picker({ state, at, onClose, reload, openRecipe }: { state: KitchenStat
   const { err, act } = useAct(reload);
   const set = (p: Parameters<typeof api.setSlot>[2]) => act(async () => { await api.setSlot(at.date, at.slot, p); api.progressChanged(); onClose(); });
   const cur = state.days.find((d) => d.date === at.date)?.[at.slot];
-  const fits = state.recipes.filter((r) => r.meal === 'both' || r.meal === at.slot).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
+  const fits = state.recipes.filter((r) => fitsSlot(r.meal, at.slot)).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
   const others = state.recipes.filter((r) => !fits.includes(r) && (!q || r.name.toLowerCase().includes(q.toLowerCase())));
   const sorted = [...fits].sort((a, b) => b.score - a.score);
   const frozen = state.freezer.filter((f) => f.portions - f.reserved > 0);
@@ -212,7 +219,7 @@ function Picker({ state, at, onClose, reload, openRecipe }: { state: KitchenStat
             <small>{f.portions - f.reserved} left in the freezer{f.macros ? ` · ${f.macros.kcal} kcal` : ''}</small>
           </button>
         ))}
-        {others.length > 0 && <p className="ct-muted kit-others"><small>Saved for {at.slot === 'lunch' ? 'dinner' : 'lunch'}:</small></p>}
+        {others.length > 0 && <p className="ct-muted kit-others"><small>Saved for other meals:</small></p>}
         {others.map((r) => (
           <button key={r.id} className="kit-option is-other" onClick={() => set({ recipeId: r.id })}>
             <span className="kit-option-name">{r.name}</span>

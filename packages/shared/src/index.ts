@@ -49,7 +49,7 @@ export const BUILDINGS: Record<BuildingId, BuildingInfo> = {
   radio: { id: 'radio', name: 'Radio Station', emoji: '📻', district: 'productivity', phase: 1, tagline: 'MA FM: your Spotify playlist, or 90s and 2000s movie songs', onPhone: true },
   bedroom: { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', district: 'manifestation', phase: 1, tagline: 'Day review, sleep visualisation and bedtime', onPhone: true },
   'post-office': { id: 'post-office', name: 'Post Office', emoji: '📮', district: 'productivity', phase: 2, tagline: 'Email triage and people to reply to', onPhone: true },
-  restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Weekly meal plan, batch cooking, recipes, macros and freezer', onPhone: false },
+  restaurant: { id: 'restaurant', name: 'Restaurant', emoji: '🍳', district: 'productivity', phase: 2, tagline: 'Food diary, calorie and macro targets, meal plan, batch cooking and freezer', onPhone: true },
   market: { id: 'market', name: 'Market', emoji: '🛒', district: 'productivity', phase: 2, tagline: 'Shopping list from the meal plan, minus what you have', onPhone: true },
   gym: { id: 'gym', name: 'Gym', emoji: '🏋️', district: 'productivity', phase: 2, tagline: 'Workouts, progressive overload, streaks and Garmin', onPhone: true },
   library: { id: 'library', name: 'Library', emoji: '📚', district: 'productivity', phase: 3, tagline: 'Books, papers, films, Obsidian and Goodreads', onPhone: false },
@@ -752,7 +752,7 @@ export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string
   dreamer: { name: 'Dreamer', emoji: '🌙', from: 'Day reviews, journalling, visualisations, bedtime, goals and your dream life', live: true },
   scholar: { name: 'Scholar', emoji: '📚', from: 'Listening to the news (and the Library and University, later)', live: true },
   athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, sets, PRs and step goals at the Gym', live: true },
-  chef: { name: 'Chef', emoji: '🍳', from: 'Meal plans, batch cooking, recipes and ratings at the Restaurant', live: true },
+  chef: { name: 'Chef', emoji: '🍳', from: 'Meal plans, batch cooking, recipes, ratings and your food diary at the Restaurant', live: true },
   creator: { name: 'Creator', emoji: '🎨', from: 'Projects and making things, later', live: false },
 };
 
@@ -918,8 +918,11 @@ export interface GymState {
 
 // ---------------------------------------------------------------- Restaurant + Market
 
-export type MealSlot = 'lunch' | 'dinner';
-export type RecipeMeal = MealSlot | 'both';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+export const MEAL_NAMES: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
+/** 'both' = lunch or dinner; 'any' = any meal. */
+export type RecipeMeal = MealSlot | 'both' | 'any';
 export type Aisle = 'veg' | 'chilled' | 'bakery' | 'cupboard' | 'spices' | 'frozen' | 'drinks' | 'household' | 'other';
 
 export const AISLES: Record<Aisle, { name: string; emoji: string }> = {
@@ -1023,7 +1026,7 @@ export interface KitchenSettings { freezerLow: number }
 export interface KitchenState {
   settings: KitchenSettings;
   week: string;
-  days: Array<{ date: string; lunch: PlanSlot; dinner: PlanSlot; totals: Macros }>;
+  days: Array<{ date: string; breakfast: PlanSlot; lunch: PlanSlot; dinner: PlanSlot; snack: PlanSlot; totals: Macros }>;
   cook: CookItem[];
   recipes: Recipe[];
   freezer: FreezerItem[];
@@ -1054,4 +1057,108 @@ export interface MarketState {
   have: ShoppingItem[];
   pantry: PantryItem[];
   left: number;
+}
+
+// ---------------------------------------------------------------- food diary, body and goals
+
+export interface LogEntry {
+  id: number;
+  date: string;
+  meal: MealSlot;
+  name: string;
+  /** e.g. "150 g", "1 portion", "2 servings (30 g)". */
+  amount: string;
+  grams: number | null;
+  servings: number | null;
+  macros: Macros;
+  kind: 'recipe' | 'food' | 'quick' | 'plan';
+  recipeId: number | null;
+  foodKey: string | null;
+  /** Logged by ticking a planned meal. */
+  fromPlan: boolean;
+}
+
+/** Something you can log: a recipe portion, a food per 100 g, or a packet from its barcode. */
+export interface FoodHit {
+  kind: 'recipe' | 'recent' | 'food';
+  name: string;
+  brand: string;
+  recipeId: number | null;
+  foodKey: string | null;
+  /** Barcode or Open Food Facts code, for packets. */
+  code: string | null;
+  per100: Macros | null;
+  /** One portion (recipes) or one serving (packets). */
+  serving: { label: string; grams: number | null; macros: Macros } | null;
+  /** For recents: the amount you had last time. */
+  last: { grams: number | null; servings: number | null } | null;
+}
+
+export interface Targets extends Macros {
+  /** Where the calories come from. */
+  tdee: number;
+  tdeeFrom: 'formula' | 'learned' | 'none';
+  /** Which numbers you've set yourself. */
+  custom: Array<keyof Macros>;
+}
+
+export interface DiaryDay {
+  date: string;
+  entries: LogEntry[];
+  totals: Macros;
+  targets: Targets | null;
+  complete: boolean;
+  /** On the meal plan but not ticked yet. */
+  planned: Array<{ slot: MealSlot; name: string; macros: Macros | null }>;
+  weight: number | null;
+}
+
+export type Activity = 'sedentary' | 'light' | 'moderate' | 'very';
+export const ACTIVITY: Record<Activity, { name: string; how: string; factor: number }> = {
+  sedentary: { name: 'Mostly sitting', how: 'Desk days, little walking, no training', factor: 1.2 },
+  light: { name: 'Lightly active', how: 'Desk days but 7k+ steps, or training 1–3× a week', factor: 1.375 },
+  moderate: { name: 'Active', how: 'Training 3–5× a week plus decent steps', factor: 1.55 },
+  very: { name: 'Very active', how: 'Hard training 6–7× a week or an active job', factor: 1.725 },
+};
+
+export interface BodyProfile {
+  sex: 'female' | 'male' | null;
+  birthDate: string | null;
+  heightCm: number | null;
+  activity: Activity;
+  /** Optional, %. Makes protein targets fairer. */
+  bodyFat: number | null;
+  custom: Partial<Macros>;
+}
+
+export type PhaseKind = 'cut' | 'bulk' | 'maintain';
+export interface DietPhase {
+  id: number;
+  kind: PhaseKind;
+  start: string;
+  weeks: number;
+  /** % of body weight per week (down for a cut, up for a bulk). */
+  ratePct: number;
+  startWeight: number | null;
+  endedAt: string | null;
+}
+
+export interface WeightPoint { date: string; kg: number | null; trend: number | null; source: 'you' | 'garmin' | null }
+
+export interface BodyState {
+  profile: BodyProfile;
+  /** What's still needed before MA can set targets. */
+  missing: string[];
+  phase: DietPhase | null;
+  phaseWeek: number | null;
+  phases: DietPhase[];
+  weights: WeightPoint[];
+  trend: number | null;
+  /** kg per week: a straight line through the last 3 weeks of weigh-ins. */
+  weeklyChange: number | null;
+  formulaTdee: number | null;
+  learned: { tdee: number; days: number; avgIntake: number } | null;
+  targets: Targets | null;
+  /** Chef Anna's read on how the phase is going. */
+  advice: string[];
 }

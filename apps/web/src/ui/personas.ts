@@ -40,7 +40,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   restaurant: {
     role: 'Chef Anna',
     greeting: 'Veggie, high protein, high fibre, and ready in no time.',
-    coming: ['Recipes from a link or typed in, with macros per portion (protein and fibre first)', 'A mix-and-match week of lunches and dinners', 'Batch cooking, with extra portions for the freezer', 'Ratings that tune Chef Anna’s picks'],
+    coming: ['A food diary: breakfast, lunch, dinner and snacks, with barcode scanning', 'Daily calorie, protein and fibre targets for your cut or bulk', 'Targets that learn what you really burn from your weigh-ins', 'Recipes from a link or typed in, with macros per portion', 'A mix-and-match meal plan, batch cooking and a freezer'],
   },
   market: {
     role: 'Shopkeeper Anna',

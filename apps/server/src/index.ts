@@ -21,6 +21,8 @@ import * as routines from './routines.ts';
 import * as xp from './xp.ts';
 import * as gym from './gym.ts';
 import * as kitchen from './kitchen.ts';
+import * as diary from './diary.ts';
+import * as body_ from './body.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -400,6 +402,24 @@ app.delete('/api/kitchen/cook/:week/:rid', (c) => hqRoute(c, () => kitchen.undoC
 app.post('/api/kitchen/freezer', async (c) => hqRoute(c, async () => kitchen.addFreezer(await body(c))));
 app.put('/api/kitchen/freezer/:id', async (c) => hqRoute(c, async () => kitchen.updateFreezer(id(c.req.param('id')), await body(c))));
 app.delete('/api/kitchen/freezer/:id', (c) => hqRoute(c, () => kitchen.deleteFreezer(id(c.req.param('id')))));
+// ---------------------------------------------------------------- Food diary, body and goals
+
+app.get('/api/diary', (c) => hqRoute(c, () => diary.diaryDay(c.req.query('date') ?? undefined)));
+app.post('/api/diary', async (c) => hqRoute(c, async () => { const d = await diary.addEntry(await body(c)); xp.checkProgress(); return d; }));
+app.put('/api/diary/:id', async (c) => hqRoute(c, async () => diary.updateEntry(id(c.req.param('id')), await body(c))));
+app.delete('/api/diary/:id', (c) => hqRoute(c, () => diary.deleteEntry(id(c.req.param('id')))));
+app.post('/api/diary/copy', async (c) => hqRoute(c, async () => { const b = await body(c); return diary.copyMeal(String(b.from), String(b.to), b.meal); }));
+app.post('/api/diary/complete', async (c) => hqRoute(c, async () => { const b = await body(c); body_.setComplete(String(b.date), b.complete === null ? null : !!b.complete); xp.checkProgress(); }));
+app.get('/api/foods/recent', (c) => hqRoute(c, () => diary.recentFoods(c.req.query('meal'))));
+app.get('/api/foods/search', (c) => hqRoute(c, () => diary.searchLocal(c.req.query('q'))));
+app.get('/api/foods/online', (c) => hqRoute(c, () => diary.searchOnline(c.req.query('q'))));
+app.get('/api/foods/barcode/:code', (c) => hqRoute(c, () => diary.barcode(c.req.param('code'))));
+app.get('/api/body', (c) => hqRoute(c, () => body_.bodyState()));
+app.put('/api/body/profile', async (c) => hqRoute(c, async () => body_.saveBodyProfile(await body(c))));
+app.post('/api/body/weight', async (c) => hqRoute(c, async () => { const b = await body(c); body_.addWeight(String(b.date), b.kg); xp.checkProgress(); }));
+app.delete('/api/body/weight/:date', (c) => hqRoute(c, () => body_.deleteWeight(c.req.param('date'))));
+app.post('/api/body/phase', async (c) => hqRoute(c, async () => body_.startPhase(await body(c))));
+app.post('/api/body/phase/end', (c) => hqRoute(c, () => body_.endPhase()));
 app.get('/api/market', (c) => c.json(kitchen.marketState(wk(c))));
 app.post('/api/market/check', async (c) => hqRoute(c, async () => { const b = await body(c); kitchen.checkItem(String(b.week ?? ''), String(b.key ?? ''), !!b.checked); }));
 app.post('/api/market/extras', async (c) => hqRoute(c, async () => { const b = await body(c); kitchen.addExtra(String(b.week ?? ''), b); }));

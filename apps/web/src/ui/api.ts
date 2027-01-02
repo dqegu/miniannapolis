@@ -1,4 +1,4 @@
-import type { Food, KitchenSettings, KitchenState, Macros, MarketState, MealSlot, Recipe, RecipeMeal, Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { BodyProfile, BodyState, DiaryDay, FoodHit, PhaseKind, Food, KitchenSettings, KitchenState, Macros, MarketState, MealSlot, Recipe, RecipeMeal, Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -214,3 +214,23 @@ export const deleteShopExtra = (id: number) => json<Ok>(`/market/extras/${id}`, 
 export const addPantry = (p: { key?: string; name: string; aisle?: string }) => json<Ok>('/market/pantry', post(p));
 export const removePantry = (key: string) => json<Ok>('/market/pantry', { method: 'DELETE', body: JSON.stringify({ key }) });
 export const finishShop = (week: string) => json<Ok>('/market/finish', post({ week }));
+
+// ---------------------------------------------------------------- food diary, body and goals
+
+export const getDiary = (date?: string) => json<DiaryDay>(`/diary${date ? `?date=${date}` : ''}`);
+export interface LogInput { date: string; meal: MealSlot; recipeId?: number; foodKey?: string; code?: string; grams?: number; servings?: number; name?: string; macros?: Partial<Macros> }
+export const logFood = (p: LogInput) => json<DiaryDay>('/diary', post(p));
+export const updateLog = (id: number, p: { grams?: number; servings?: number; meal?: MealSlot; macros?: Partial<Macros>; name?: string }) => json<DiaryDay>(`/diary/${id}`, put(p));
+export const deleteLog = (id: number) => json<Ok>(`/diary/${id}`, { method: 'DELETE' });
+export const copyMeal = (from: string, to: string, meal?: MealSlot) => json<DiaryDay>('/diary/copy', post({ from, to, meal }));
+export const setDayComplete = (date: string, complete: boolean | null) => json<Ok>('/diary/complete', post({ date, complete }));
+export const recentFoods = (meal?: MealSlot) => json<FoodHit[]>(`/foods/recent${meal ? `?meal=${meal}` : ''}`);
+export const searchFoods = (q: string) => json<FoodHit[]>(`/foods/search?q=${encodeURIComponent(q)}`);
+export const searchFoodsOnline = (q: string) => json<FoodHit[]>(`/foods/online?q=${encodeURIComponent(q)}`);
+export const lookupBarcode = (code: string) => json<FoodHit>(`/foods/barcode/${encodeURIComponent(code)}`);
+export const getBody = () => json<BodyState>('/body');
+export const saveBodyProfile = (p: Partial<Omit<BodyProfile, 'custom'>> & { custom?: Partial<Record<keyof Macros, number | null>> }) => json<BodyProfile>('/body/profile', put(p));
+export const logWeight = (date: string, kg: number) => json<Ok>('/body/weight', post({ date, kg }));
+export const deleteWeight = (date: string) => json<Ok>(`/body/weight/${date}`, { method: 'DELETE' });
+export const startPhase = (p: { kind: PhaseKind; weeks: number; ratePct: number; start?: string }) => json<Ok>('/body/phase', post(p));
+export const endPhase = () => json<Ok>('/body/phase/end', { method: 'POST' });

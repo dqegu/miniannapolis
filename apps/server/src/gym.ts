@@ -7,6 +7,7 @@ import type {
   Exercise, ExerciseKind, GarminDay, GarminStatus, GymSettings, GymState, OverloadHint, SetEntry, SetValues,
   TemplateExercise, Workout, WorkoutExercise, WorkoutTemplate,
 } from '@ma/shared';
+import { addWeight } from './body.ts';
 import { db, DB_PATH } from './db.ts';
 import { localDate } from './plans.ts';
 import { getDoc, setDoc } from './townhall.ts';
@@ -660,7 +661,8 @@ const KINDS: Record<string, string> = { running: '🏃🏾‍♀️', strength_t
 export const activityEmoji = (type: string) => KINDS[type] ?? (type.includes('run') ? '🏃🏾‍♀️' : type.includes('cycl') ? '🚴🏾‍♀️' : type.includes('swim') ? '🏊🏾‍♀️' : '💪');
 
 /** Store what the helper fetched. The first sync brings in a month of history quietly; after that, each new activity gets a hello. */
-export function applyGarmin(r: { activities?: GarminActivity[]; days?: GarminDay[] }, quiet: boolean) {
+export function applyGarmin(r: { activities?: GarminActivity[]; days?: GarminDay[]; weights?: Array<{ date: string; kg: number }> }, quiet: boolean) {
+  for (const w of r.weights ?? []) try { addWeight(w.date, w.kg, 'garmin'); } catch { /* odd value */ }
   const fresh: GarminActivity[] = [];
   for (const a of r.activities ?? []) if (importActivity(a)) fresh.push(a);
   const up = db.prepare(`INSERT INTO garmin_day (date, steps, step_goal, resting_hr, active_kcal, body_battery, sleep_s, sleep_score, hrv, hrv_status, synced_at)

@@ -3,6 +3,7 @@ import { getSettings as bedroomSettings, times } from './bedroom.ts';
 import { db } from './db.ts';
 import { gymActivity } from './gym.ts';
 import { chefActivity } from './kitchen.ts';
+import { bodyActivity } from './body.ts';
 import { localDate } from './plans.ts';
 import { routineItems } from './routines.ts';
 import { getDoc, getProfile, setDoc } from './townhall.ts';
@@ -81,6 +82,12 @@ function events(): XpEvent[] {
   for (const w of chef.weeks) add(w.at, 'chef', 25, `Meal plan for the week of ${w.week} 🍽️`);
   for (const r of chef.recipes) add(r.at, 'chef', 5, `New recipe: ${r.name}`);
   for (const r of chef.ratings) add(r.at, 'chef', 3, `Rated ${r.name}`);
+  // Food diary and body: logging the day, hitting protein, weighing in, finishing a phase.
+  const bod = bodyActivity();
+  for (const d of bod.logged) add(`${d.date}T21:30:00`, 'chef', 5, `Food diary: ${d.date}`);
+  for (const d of bod.proteinDays) add(`${d.date}T21:31:00`, 'athlete', 5, `Protein target hit on ${d.date} 💪`);
+  for (const w of bod.weighIns) add(w.at.replace(' ', 'T'), 'athlete', 2, `Weighed in (${w.date})`);
+  for (const p of bod.phasesDone) add(`${p.endedAt ?? p.start}T12:00:00`, 'athlete', 50, `Finished a ${p.weeks}-week ${p.kind} 🎉`);
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -99,7 +106,7 @@ function finishedRoutines(): Array<{ routine: RoutineId; period: string; at: str
 // ---------------------------------------------------------------- badges
 
 interface BadgeDef { id: string; name: string; emoji: string; how: string; test: (c: Counts) => boolean }
-interface Counts { cooks: number; recipes: number; frozen: number; mealWeeks: number; workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
+interface Counts { loggedDays: number; proteinDays: number; phasesDone: number; cooks: number; recipes: number; frozen: number; mealWeeks: number; workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
 
 const BADGES: BadgeDef[] = [
   { id: 'first-mission', name: 'Mission accepted', emoji: '🕵️', how: 'Finish your first mission', test: (c) => c.missions >= 1 },
@@ -133,6 +140,10 @@ const BADGES: BadgeDef[] = [
   { id: 'recipes-10', name: 'Recipe collector', emoji: '📖', how: 'Save 10 recipes', test: (c) => c.recipes >= 10 },
   { id: 'frozen-20', name: 'Freezer stocked', emoji: '🧊', how: 'Freeze 20 extra portions', test: (c) => c.frozen >= 20 },
   { id: 'meal-weeks-4', name: 'Menu maestro', emoji: '🍽️', how: 'Plan 4 weeks of meals', test: (c) => c.mealWeeks >= 4 },
+  { id: 'diary-7', name: 'Food diary', emoji: '📒', how: 'Log 7 full days of food', test: (c) => c.loggedDays >= 7 },
+  { id: 'diary-30', name: 'Mindful eater', emoji: '🥗', how: 'Log 30 full days of food', test: (c) => c.loggedDays >= 30 },
+  { id: 'protein-14', name: 'Protein queen', emoji: '🥚', how: 'Hit your protein target on 14 days', test: (c) => c.proteinDays >= 14 },
+  { id: 'phase-done', name: 'Phase complete', emoji: '🏅', how: 'Finish a cut or bulk', test: (c) => c.phasesDone >= 1 },
   { id: 'level-5', name: 'Rising star', emoji: '⭐', how: 'Reach level 5', test: (c) => c.level >= 5 },
   { id: 'level-10', name: 'City icon', emoji: '🌟', how: 'Reach level 10', test: (c) => c.level >= 10 },
   { id: 'level-20', name: 'Mayor of MiniAnnapolis', emoji: '👸🏾', how: 'Reach level 20', test: (c) => c.level >= 20 },
@@ -157,7 +168,11 @@ function counts(level: number): Counts {
   const fin = finishedRoutines();
   const gym = gymActivity();
   const chef = chefActivity();
+  const bod = bodyActivity();
   return {
+    loggedDays: bod.logged.length,
+    proteinDays: bod.proteinDays.length,
+    phasesDone: bod.phasesDone.length,
     cooks: chef.cooks.length,
     recipes: chef.recipes.length,
     frozen: chef.frozen,

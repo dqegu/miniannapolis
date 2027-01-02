@@ -6,11 +6,12 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import {
-  AISLE_ORDER, type Aisle, type CookItem, type Food, type FreezerItem, type KitchenSettings, type KitchenState, type Macros,
+  AISLE_ORDER, MEAL_SLOTS, type Aisle, type CookItem, type Food, type FreezerItem, type KitchenSettings, type KitchenState, type Macros,
   type MarketState, type MealSlot, type PantryItem, type PlanSlot, type Recipe, type RecipeIngredient, type RecipeMeal, type ShoppingItem,
 } from '@ma/shared';
 import { db } from './db.ts';
 import { BUILTIN, guessAisle, matchBuiltin, normalise, type BuiltinFood } from './foods.ts';
+import { offSearch } from './off.ts';
 import { localDate } from './plans.ts';
 import { getDoc, setDoc } from './townhall.ts';
 
@@ -104,6 +105,26 @@ db.exec(`
     key  TEXT NOT NULL,
     PRIMARY KEY (week, key)
   );
+  CREATE TABLE IF NOT EXISTS food_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    date       TEXT NOT NULL,
+    meal       TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    recipe_id  INTEGER,
+    food_key   TEXT,
+    grams      REAL,
+    servings   REAL,
+    serving_g  REAL,
+    kcal       REAL NOT NULL DEFAULT 0,
+    protein    REAL NOT NULL DEFAULT 0,
+    carbs      REAL NOT NULL DEFAULT 0,
+    fat        REAL NOT NULL DEFAULT 0,
+    fibre      REAL NOT NULL DEFAULT 0,
+    plan_slot  TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS food_log_date ON food_log (date);
   CREATE TABLE IF NOT EXISTS shop_extra (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     week    TEXT NOT NULL,
@@ -287,21 +308,12 @@ export function saveFood(p: { key?: unknown; label?: unknown; unitG?: unknown } 
 
 // ---- Open Food Facts: one search every 7 seconds at most (their limit is 10 a minute), cached for good.
 
-const UA = 'MiniAnnapolis/0.1 (personal meal planner)';
 let lookingUp = false;
 
-async function offSearch(q: string, uk: boolean) {
-  const u = new URL('https://world.openfoodfacts.org/cgi/search.pl');
-  u.search = new URLSearchParams({
-    search_terms: q, search_simple: '1', action: 'process', json: '1', page_size: '8',
-    fields: 'code,product_name,nutriments',
-    ...(uk ? { tagtype_0: 'countries', tag_contains_0: 'contains', tag_0: 'united-kingdom' } : {}),
-  }).toString();
-  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`Open Food Facts ${res.status}`);
-  const d = (await res.json()) as { products?: Array<{ product_name?: string; nutriments?: Record<string, number | string> }> };
+/** The first product with usable values per 100 g. */
+async function offBest(q: string, uk: boolean) {
   const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN);
-  for (const p of d.products ?? []) {
+  for (const p of await offSearch(q, uk, 8)) {
     const n = p.nutriments ?? {};
     const kcal = num(n['energy-kcal_100g']), protein = num(n.proteins_100g);
     if (!Number.isFinite(kcal) || !Number.isFinite(protein) || kcal > 950) continue;
@@ -318,7 +330,7 @@ async function lookupNext() {
   lookingUp = true;
   db.prepare("UPDATE food SET attempts = attempts + 1, updated_at = datetime('now') WHERE key = ?").run(f.key);
   try {
-    const hit = (await offSearch(f.query, true)) ?? (await new Promise((r) => setTimeout(r, 7000)), await offSearch(f.query, false));
+    const hit = (await offBest(f.query, true)) ?? (await new Promise((r) => setTimeout(r, 7000)), await offBest(f.query, false));
     if (hit) db.prepare("UPDATE food SET label = ?, kcal = ?, protein = ?, carbs = ?, fat = ?, fibre = ?, status = 'ok' WHERE key = ? AND source = 'off'")
       .run(`${hit.label}`, hit.kcal, hit.protein, hit.carbs, hit.fat, hit.fibre, f.key);
     else db.prepare("UPDATE food SET status = 'missing' WHERE key = ? AND source = 'off'").run(f.key);
@@ -436,7 +448,7 @@ export function getRecipe(id: number) {
   return r;
 }
 
-const MEALS: RecipeMeal[] = ['lunch', 'dinner', 'both'];
+const MEALS: RecipeMeal[] = ['breakfast', 'lunch', 'dinner', 'snack', 'both', 'any'];
 const lines = (v: unknown): string[] =>
   (Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split('\n') : []).map((s) => s.trim()).filter(Boolean);
 
@@ -608,7 +620,9 @@ export async function importRecipe(link: unknown): Promise<Recipe> {
     : null;
   const minutes = minutesOf(recipe.totalTime) ?? (((minutesOf(recipe.prepTime) ?? 0) + (minutesOf(recipe.cookTime) ?? 0)) || null);
   const cat = `${str(recipe.recipeCategory)} ${str(recipe.name)}`.toLowerCase();
-  const meal: RecipeMeal = /lunch|salad|sandwich|wrap/.test(cat) ? 'lunch' : /dinner|main|supper/.test(cat) ? 'dinner' : 'both';
+  const meal: RecipeMeal = /breakfast|brunch|porridge|overnight oats|pancake|granola|smoothie bowl/.test(cat) ? 'breakfast'
+    : /snack|bites|energy ball|protein ball|flapjack|muffin|bar\b/.test(cat) ? 'snack'
+      : /lunch|salad|sandwich|wrap/.test(cat) ? 'lunch' : /dinner|main|supper/.test(cat) ? 'dinner' : 'both';
   return saveRecipe(null, {
     name: str(recipe.name) || url.hostname, servings, minutes, meal, ingredients, steps: stepsOf(recipe.recipeInstructions), url: url.toString(), image: str(recipe.image),
   }, { macros: site, servings });
@@ -649,13 +663,14 @@ export function deleteFreezer(id: number) {
 interface SlotRow { date: string; slot: MealSlot; recipe_id: number | null; freezer_id: number | null; note: string; eaten_at: string | null; set_at: string }
 interface CookRow { week: string; recipe_id: number; extra: number; cooked_at: string | null; made: number | null; freezer_id: number | null }
 
-const SLOTS: MealSlot[] = ['lunch', 'dinner'];
+const SLOTS: MealSlot[] = MEAL_SLOTS;
 
 /** Put a recipe, a freezer portion or a note in a slot (or clear it). */
 export function setSlot(date: string, slot: string, p: { recipeId?: unknown; freezerId?: unknown; note?: unknown; clear?: unknown }) {
   if (!isDate(date) || !SLOTS.includes(slot as MealSlot)) throw new Error('Unknown meal');
   const cur = one<SlotRow>('SELECT * FROM plan_slot WHERE date = ? AND slot = ?', date, slot);
   if (cur?.eaten_at && cur.freezer_id) db.prepare('UPDATE freezer SET portions = portions + 1 WHERE id = ?').run(cur.freezer_id);
+  if (cur?.eaten_at) db.prepare('DELETE FROM food_log WHERE plan_slot = ?').run(`${date}|${slot}`);
   if (p.clear) {
     db.prepare('DELETE FROM plan_slot WHERE date = ? AND slot = ?').run(date, slot);
     return;
@@ -682,6 +697,16 @@ export function setEaten(date: string, slot: string, eaten: boolean) {
   if (!!cur.eaten_at === eaten) return;
   if (cur.freezer_id) db.prepare(`UPDATE freezer SET portions = MAX(0, portions ${eaten ? '- 1' : '+ 1'}) WHERE id = ?`).run(cur.freezer_id);
   db.prepare("UPDATE plan_slot SET eaten_at = ? WHERE date = ? AND slot = ?").run(eaten ? new Date().toISOString() : null, date, slot);
+  // The food diary follows: one portion logged, or taken back off.
+  const tag = `${date}|${slot}`;
+  db.prepare('DELETE FROM food_log WHERE plan_slot = ?').run(tag);
+  if (!eaten) return;
+  const f = cur.freezer_id ? one<FreezerRow>('SELECT * FROM freezer WHERE id = ?', cur.freezer_id) : undefined;
+  const rid = cur.recipe_id ?? f?.recipe_id ?? null;
+  const r = rid ? buildRecipes().find((x) => x.id === rid) : undefined;
+  const m = r?.macros ?? ZERO;
+  db.prepare(`INSERT INTO food_log (date, meal, name, kind, recipe_id, servings, kcal, protein, carbs, fat, fibre, plan_slot)
+    VALUES (?, ?, ?, 'plan', ?, 1, ?, ?, ?, ?, ?, ?)`).run(date, slot, r?.name ?? f?.name ?? cur.note ?? 'Planned meal', rid, m.kcal, m.protein, m.carbs, m.fat, m.fibre, tag);
 }
 
 /** Copy a whole week's plan (recipes and notes, not freezer portions) to another week. */
@@ -761,10 +786,10 @@ export function kitchenState(weekOf?: string): KitchenState {
   };
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(w, i);
-    const lunch = toSlot(date, 'lunch'), dinner = toSlot(date, 'dinner');
+    const [breakfast, lunch, dinner, snack] = SLOTS.map((sl) => toSlot(date, sl));
     const totals = { ...ZERO };
-    for (const s of [lunch, dinner]) if (s.macros) for (const k of Object.keys(totals) as Array<keyof Macros>) totals[k] += s.macros[k];
-    return { date, lunch, dinner, totals: round(totals) };
+    for (const s of [breakfast, lunch, dinner, snack]) if (s.macros) for (const k of Object.keys(totals) as Array<keyof Macros>) totals[k] += s.macros[k];
+    return { date, breakfast, lunch, dinner, snack, totals: round(totals) };
   });
   return {
     settings: getSettings(), week: w, days, cook, recipes, freezer,
@@ -936,4 +961,5 @@ export function startKitchenSchedule() {
   setInterval(() => { lookupNext().catch(() => {}); }, 7_000);
 }
 
-export { addDays };
+export { addDays, buildRecipes, resolve as resolveFood, ZERO, round as roundMacros, gramsOf };
+export type { Resolved, FoodRow };
