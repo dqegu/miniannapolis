@@ -1,4 +1,4 @@
-import type { BodyProfile, BodyState, DiaryDay, FoodHit, PhaseKind, Food, KitchenSettings, KitchenState, Macros, MarketState, MealSlot, Recipe, RecipeMeal, Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
+import type { GardenState, Habit, HabitAuto, HabitPeriod, BodyProfile, BodyState, DiaryDay, FoodHit, PhaseKind, Food, KitchenSettings, KitchenState, Macros, MarketState, MealSlot, Recipe, RecipeMeal, Exercise, ExerciseKind, GarminStatus, GymSettings, GymState, Workout, WorkoutTemplate, NotificationsState, Profile, RoutineId, BedroomSettings, BedroomState, DayReview, ReviewAnswer, SleepVisualisation, NewsEpisode, NewsSettings, NewsState, CaptureItem, FocusSession, HQSettings, HQState, Mission, Friend, NewFriend, RadioSettings, CalendarResponse, DayPlan, DreamProfile, Goal, MANotification, NewCalendarEvent, NewGoal, PlanStats, ProfileDraft, QuestAnswers, Sprint, TownHallState, WeekReview, WeeklyAction } from '@ma/shared';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -234,3 +234,13 @@ export const logWeight = (date: string, kg: number) => json<Ok>('/body/weight', 
 export const deleteWeight = (date: string) => json<Ok>(`/body/weight/${date}`, { method: 'DELETE' });
 export const startPhase = (p: { kind: PhaseKind; weeks: number; ratePct: number; start?: string }) => json<Ok>('/body/phase', post(p));
 export const endPhase = () => json<Ok>('/body/phase/end', { method: 'POST' });
+
+// ---------------------------------------------------------------- Garden (habits)
+
+export interface HabitDraft { name?: string; emoji?: string; target?: number; period?: HabitPeriod; auto?: HabitAuto; wakeBy?: string }
+export const getGarden = () => json<GardenState>('/garden');
+export const createHabit = (h: HabitDraft) => json<Habit>('/garden/habits', post(h));
+export const updateHabit = (id: number, h: HabitDraft) => json<Habit>(`/garden/habits/${id}`, put(h));
+export const removeHabit = (id: number) => json<Ok>(`/garden/habits/${id}`, { method: 'DELETE' });
+export const moveHabit = (id: number, dir: -1 | 1) => json<Ok>(`/garden/habits/${id}/move`, post({ dir }));
+export const tickHabit = (id: number, delta: 1 | -1, date?: string) => json<Habit>(`/garden/habits/${id}/tick`, post({ delta, date }));

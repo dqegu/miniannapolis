@@ -65,7 +65,7 @@ export const PERSONAS: Record<BuildingId, { role: string; greeting: string; comi
   garden: {
     role: 'Gardener Anna',
     greeting: 'Small daily habits become a whole garden.',
-    coming: ['Habits as plants that grow with streaks', 'Identity-based habits from your goals'],
+    coming: ['Up to 5 habits, each a plant that grows with its streak', 'Any rhythm: every day, x times a day or x times a week', 'Habits that tick themselves from Garmin: waking up early and strength sessions'],
   },
   university: { role: 'Professor Anna', greeting: 'Curiosity is a superpower.', coming: ['Courses and research projects', 'AI / comp-neuro reading queue'] },
   spa: { role: 'Wellness Anna', greeting: 'Rest is productive.', coming: ['Sleep, mood and energy', 'Cycle tracking', 'Water and supplements'] },

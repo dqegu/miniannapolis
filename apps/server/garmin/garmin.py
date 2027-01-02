@@ -10,7 +10,7 @@ Nothing is printed except the reply, and never a password or token.
 import json
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from garminconnect import (
     Garmin,
@@ -85,7 +85,15 @@ def day(g, d):
         "sleepScore": num((scores.get("overall") or {}).get("value")),
         "hrv": num(hrv.get("lastNightAvg")),
         "hrvStatus": hrv.get("status") if isinstance(hrv.get("status"), str) else None,
+        "wakeAt": local_hm(dto.get("sleepEndTimestampLocal")),
     }
+
+
+def local_hm(ms):
+    # Garmin's "Local" timestamps are local wall-clock time written as if it were UTC.
+    if not isinstance(ms, (int, float)) or isinstance(ms, bool):
+        return None
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%H:%M")
 
 
 def sets_for(g, aid):

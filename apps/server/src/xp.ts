@@ -4,6 +4,7 @@ import { db } from './db.ts';
 import { gymActivity } from './gym.ts';
 import { chefActivity } from './kitchen.ts';
 import { bodyActivity } from './body.ts';
+import { gardenActivity } from './habits.ts';
 import { localDate } from './plans.ts';
 import { routineItems } from './routines.ts';
 import { getDoc, getProfile, setDoc } from './townhall.ts';
@@ -88,6 +89,8 @@ function events(): XpEvent[] {
   for (const d of bod.proteinDays) add(`${d.date}T21:31:00`, 'athlete', 5, `Protein target hit on ${d.date} 💪`);
   for (const w of bod.weighIns) add(w.at.replace(' ', 'T'), 'athlete', 2, `Weighed in (${w.date})`);
   for (const p of bod.phasesDone) add(`${p.endedAt ?? p.start}T12:00:00`, 'athlete', 50, `Finished a ${p.weeks}-week ${p.kind} 🎉`);
+  // Garden: every day or week a habit was kept.
+  for (const k of gardenActivity().kept) add(k.at, 'gardener', k.period === 'week' ? 15 : 3, `Habit kept: ${k.name}`);
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -106,7 +109,7 @@ function finishedRoutines(): Array<{ routine: RoutineId; period: string; at: str
 // ---------------------------------------------------------------- badges
 
 interface BadgeDef { id: string; name: string; emoji: string; how: string; test: (c: Counts) => boolean }
-interface Counts { loggedDays: number; proteinDays: number; phasesDone: number; cooks: number; recipes: number; frozen: number; mealWeeks: number; workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
+interface Counts { habitBestDay: number; habitBestWeek: number; loggedDays: number; proteinDays: number; phasesDone: number; cooks: number; recipes: number; frozen: number; mealWeeks: number; workouts: number; prs: number; gymStreak: number; missions: number; focusMin: number; plans: number; broadcasts: number; visualisations: number; reviews: number; journals: number; bestBedStreak: number; weekReviews: number; profile: boolean; windDowns: number; mornings: number; level: number; goalsWithScene: number }
 
 const BADGES: BadgeDef[] = [
   { id: 'first-mission', name: 'Mission accepted', emoji: '🕵️', how: 'Finish your first mission', test: (c) => c.missions >= 1 },
@@ -140,6 +143,9 @@ const BADGES: BadgeDef[] = [
   { id: 'recipes-10', name: 'Recipe collector', emoji: '📖', how: 'Save 10 recipes', test: (c) => c.recipes >= 10 },
   { id: 'frozen-20', name: 'Freezer stocked', emoji: '🧊', how: 'Freeze 20 extra portions', test: (c) => c.frozen >= 20 },
   { id: 'meal-weeks-4', name: 'Menu maestro', emoji: '🍽️', how: 'Plan 4 weeks of meals', test: (c) => c.mealWeeks >= 4 },
+  { id: 'habit-7', name: 'Green thumb', emoji: '🌿', how: 'Keep a daily habit 7 days in a row', test: (c) => c.habitBestDay >= 7 },
+  { id: 'habit-30', name: 'In full bloom', emoji: '🌸', how: 'Keep a daily habit 30 days in a row', test: (c) => c.habitBestDay >= 30 },
+  { id: 'habit-weeks-8', name: 'Evergreen', emoji: '🌲', how: 'Keep a weekly habit 8 weeks in a row', test: (c) => c.habitBestWeek >= 8 },
   { id: 'diary-7', name: 'Food diary', emoji: '📒', how: 'Log 7 full days of food', test: (c) => c.loggedDays >= 7 },
   { id: 'diary-30', name: 'Mindful eater', emoji: '🥗', how: 'Log 30 full days of food', test: (c) => c.loggedDays >= 30 },
   { id: 'protein-14', name: 'Protein queen', emoji: '🥚', how: 'Hit your protein target on 14 days', test: (c) => c.proteinDays >= 14 },
@@ -169,7 +175,10 @@ function counts(level: number): Counts {
   const gym = gymActivity();
   const chef = chefActivity();
   const bod = bodyActivity();
+  const garden = gardenActivity();
   return {
+    habitBestDay: garden.bestDay,
+    habitBestWeek: garden.bestWeek,
     loggedDays: bod.logged.length,
     proteinDays: bod.proteinDays.length,
     phasesDone: bod.phasesDone.length,

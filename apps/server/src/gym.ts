@@ -77,6 +77,8 @@ db.exec(`
     synced_at    TEXT NOT NULL
   );
 `);
+// Added for the Garden's wake-up habit.
+try { db.exec('ALTER TABLE garmin_day ADD COLUMN wake_at TEXT'); } catch { /* already there */ }
 
 // A starter list, so the exercise picker isn't empty on day one. Garmin and you can add more.
 const STARTER: Array<[string, ExerciseKind]> = [
@@ -665,12 +667,12 @@ export function applyGarmin(r: { activities?: GarminActivity[]; days?: GarminDay
   for (const w of r.weights ?? []) try { addWeight(w.date, w.kg, 'garmin'); } catch { /* odd value */ }
   const fresh: GarminActivity[] = [];
   for (const a of r.activities ?? []) if (importActivity(a)) fresh.push(a);
-  const up = db.prepare(`INSERT INTO garmin_day (date, steps, step_goal, resting_hr, active_kcal, body_battery, sleep_s, sleep_score, hrv, hrv_status, synced_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET steps = excluded.steps, step_goal = excluded.step_goal, resting_hr = excluded.resting_hr,
+  const up = db.prepare(`INSERT INTO garmin_day (date, steps, step_goal, resting_hr, active_kcal, body_battery, sleep_s, sleep_score, hrv, hrv_status, wake_at, synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET steps = excluded.steps, step_goal = excluded.step_goal, resting_hr = excluded.resting_hr,
     active_kcal = excluded.active_kcal, body_battery = excluded.body_battery, sleep_s = excluded.sleep_s, sleep_score = excluded.sleep_score, hrv = excluded.hrv,
-    hrv_status = excluded.hrv_status, synced_at = excluded.synced_at`);
+    hrv_status = excluded.hrv_status, wake_at = COALESCE(excluded.wake_at, garmin_day.wake_at), synced_at = excluded.synced_at`);
   const at = new Date().toISOString();
-  for (const d of r.days ?? []) up.run(d.date, d.steps, d.stepGoal, d.restingHr, d.activeKcal, d.bodyBattery, d.sleepS, d.sleepScore, d.hrv, d.hrvStatus, at);
+  for (const d of r.days ?? []) up.run(d.date, d.steps, d.stepGoal, d.restingHr, d.activeKcal, d.bodyBattery, d.sleepS, d.sleepScore, d.hrv, d.hrvStatus, /^\d\d:\d\d$/.test(d.wakeAt ?? '') ? d.wakeAt! : null, at);
   const counts = (a: GarminActivity) => !(['walking', 'casual_walking'].includes(a.type) && (a.durationS ?? 0) < 1800) && !['meditation', 'breathwork', 'mindfulness'].includes(a.type);
   if (!quiet) for (const a of fresh.filter(counts).slice(0, 3)) note('plane', `${activityEmoji(a.type)} Garmin: ${a.name}${a.durationS ? ` · ${Math.round(a.durationS / 60)} min` : ''} logged`);
 }
@@ -683,7 +685,9 @@ export async function garminSync(): Promise<GarminStatus> {
   try {
     const last = getDoc<string | null>('garmin_last_sync', null);
     const to = localDate();
-    const from = last ? addDays(localDate(new Date(last)), -2) : addDays(to, -30);
+    // Once, reach back a month so the Garden's wake-up habit has history.
+    const backfill = !getDoc<boolean>('garmin_wake_backfill', false);
+    const from = last && !backfill ? addDays(localDate(new Date(last)), -2) : addDays(to, -30);
     const skip = all<{ garmin_id: number }>('SELECT garmin_id FROM workout WHERE garmin_id IS NOT NULL').map((r) => r.garmin_id);
     const r = await runWorker({ cmd: 'sync', from, to, skip });
     if (!r.ok) {
@@ -695,6 +699,7 @@ export async function garminSync(): Promise<GarminStatus> {
     }
     applyGarmin(r, !last);
     setDoc('garmin_last_sync', new Date().toISOString());
+    setDoc('garmin_wake_backfill', true);
   } catch (e) {
     garmin.error = e instanceof Error ? e.message : String(e);
     throw e;
@@ -703,6 +708,12 @@ export async function garminSync(): Promise<GarminStatus> {
   }
   return garminStatus();
 }
+
+export const garminConnected = () => existsSync(TOKEN_FILE);
+
+/** Strength sessions (Garmin or logged here) from a date on, for the Garden. */
+export const strengthSessions = (from: string) =>
+  all<{ date: string; name: string }>(`SELECT date, name FROM workout WHERE ${COUNTED} AND type = 'strength_training' AND date >= ? ORDER BY date, id`, from);
 
 /** Every 30 minutes while connected, between 06:00 and 23:00. */
 export function startGarminSchedule() {

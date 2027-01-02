@@ -744,7 +744,7 @@ export interface NotificationsState {
 
 // ---------------------------------------------------------------- Levels, skills, sparkles, badges
 
-export type SkillId = 'planner' | 'focus' | 'dreamer' | 'scholar' | 'athlete' | 'chef' | 'creator';
+export type SkillId = 'planner' | 'focus' | 'dreamer' | 'scholar' | 'athlete' | 'chef' | 'gardener' | 'creator';
 
 export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string; live: boolean }> = {
   planner: { name: 'Planner', emoji: '🗓️', from: 'Missions, day plans, sprint actions, Sunday reviews, morning and weekly routines', live: true },
@@ -753,6 +753,7 @@ export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string
   scholar: { name: 'Scholar', emoji: '📚', from: 'Listening to the news (and the Library and University, later)', live: true },
   athlete: { name: 'Athlete', emoji: '💪', from: 'Workouts, sets, PRs and step goals at the Gym', live: true },
   chef: { name: 'Chef', emoji: '🍳', from: 'Meal plans, batch cooking, recipes, ratings and your food diary at the Restaurant', live: true },
+  gardener: { name: 'Gardener', emoji: '🌱', from: 'Habits kept at the Garden', live: true },
   creator: { name: 'Creator', emoji: '🎨', from: 'Projects and making things, later', live: false },
 };
 
@@ -760,7 +761,7 @@ export const SKILLS: Record<SkillId, { name: string; emoji: string; from: string
 export const UNLOCK_LEVEL: Record<BuildingId, number> = {
   'clock-tower': 1, hq: 1, 'town-hall': 1, 'news-studio': 1, radio: 1, bedroom: 1,
   'post-office': 3, gym: 3, restaurant: 4, market: 4,
-  garden: 5, library: 6, bank: 7,
+  garden: 4, library: 6, bank: 7,
   'wishing-well': 8, mirrors: 9, university: 10, spa: 10, apartment: 11, gallery: 12, temple: 13,
   'dream-cinema': 14, airport: 15, archive: 16, observatory: 18,
 };
@@ -791,7 +792,7 @@ export interface Profile {
 }
 
 /** Buildings whose insides have been built (the rest show scaffolding). */
-export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom', 'gym', 'restaurant', 'market'];
+export const BUILT: BuildingId[] = ['clock-tower', 'hq', 'town-hall', 'news-studio', 'radio', 'bedroom', 'gym', 'restaurant', 'market', 'garden'];
 
 // ---------------------------------------------------------------- Gym
 
@@ -876,6 +877,8 @@ export interface GarminDay {
   sleepScore: number | null;
   hrv: number | null;
   hrvStatus: string | null;
+  /** When Garmin says you woke up (main sleep), "HH:MM". */
+  wakeAt?: string | null;
 }
 
 export interface GarminStatus {
@@ -1161,4 +1164,54 @@ export interface BodyState {
   targets: Targets | null;
   /** Chef Anna's read on how the phase is going. */
   advice: string[];
+}
+
+// ---------------------------------------------------------------- Garden (habits)
+
+export type HabitPeriod = 'day' | 'week';
+/** Habits that tick themselves from Garmin. */
+export type HabitAuto = 'wake' | 'strength';
+export const HABIT_AUTO: Record<HabitAuto, { name: string; emoji: string; how: string; period: HabitPeriod; target: number }> = {
+  wake: { name: 'Wake up early', emoji: '⏰', how: 'Ticks itself when Garmin sees you up by your wake time', period: 'day', target: 1 },
+  strength: { name: 'Strength training', emoji: '🏋🏾‍♀️', how: 'Counts strength sessions from Garmin (and ones logged at the Gym)', period: 'week', target: 3 },
+};
+export const MAX_HABITS = 5;
+/** Minutes after the wake time that still count (alarms and Garmin aren't to-the-minute). */
+export const WAKE_GRACE_MIN = 10;
+
+export interface HabitDay {
+  /** A date (daily habits) or the Monday of a week (weekly habits). */
+  key: string;
+  count: number;
+  done: boolean;
+  /** No data yet (e.g. Garmin hasn't synced), or before the habit started. */
+  unknown: boolean;
+  /** e.g. "Up 05:52". */
+  detail: string | null;
+}
+
+export interface Habit {
+  id: number;
+  name: string;
+  emoji: string;
+  target: number;
+  period: HabitPeriod;
+  auto: HabitAuto | null;
+  /** Wake habit: "06:00". */
+  wakeBy: string | null;
+  createdAt: string;
+  /** Today (daily) or this week (weekly). */
+  now: HabitDay;
+  /** Oldest first: 14 days or 8 weeks, ending with now. */
+  history: HabitDay[];
+  streak: number;
+  best: number;
+  /** 0 seed … 6 tree, grows with the streak. */
+  stage: number;
+}
+
+export interface GardenState {
+  habits: Habit[];
+  max: number;
+  garmin: { connected: boolean; lastSync: string | null };
 }

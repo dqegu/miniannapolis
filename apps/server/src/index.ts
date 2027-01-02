@@ -23,6 +23,7 @@ import * as gym from './gym.ts';
 import * as kitchen from './kitchen.ts';
 import * as diary from './diary.ts';
 import * as body_ from './body.ts';
+import * as garden from './habits.ts';
 
 const app = new Hono();
 app.use('/api/*', cors());
@@ -414,6 +415,12 @@ app.get('/api/foods/recent', (c) => hqRoute(c, () => diary.recentFoods(c.req.que
 app.get('/api/foods/search', (c) => hqRoute(c, () => diary.searchLocal(c.req.query('q'))));
 app.get('/api/foods/online', (c) => hqRoute(c, () => diary.searchOnline(c.req.query('q'))));
 app.get('/api/foods/barcode/:code', (c) => hqRoute(c, () => diary.barcode(c.req.param('code'))));
+app.get('/api/garden', (c) => hqRoute(c, () => garden.gardenState()));
+app.post('/api/garden/habits', async (c) => hqRoute(c, async () => { const h = garden.createHabit(await body(c)); garden.announceAuto(); xp.checkProgress(); return h; }));
+app.put('/api/garden/habits/:id', async (c) => hqRoute(c, async () => garden.updateHabit(id(c.req.param('id')), await body(c))));
+app.delete('/api/garden/habits/:id', (c) => hqRoute(c, () => garden.removeHabit(id(c.req.param('id')))));
+app.post('/api/garden/habits/:id/move', async (c) => hqRoute(c, async () => garden.moveHabit(id(c.req.param('id')), (await body(c)).dir === -1 ? -1 : 1)));
+app.post('/api/garden/habits/:id/tick', async (c) => hqRoute(c, async () => { const b = await body(c); const h = garden.tick(id(c.req.param('id')), b.date, b.delta); xp.checkProgress(); return h; }));
 app.get('/api/body', (c) => hqRoute(c, () => body_.bodyState()));
 app.put('/api/body/profile', async (c) => hqRoute(c, async () => body_.saveBodyProfile(await body(c))));
 app.post('/api/body/weight', async (c) => hqRoute(c, async () => { const b = await body(c); body_.addWeight(String(b.date), b.kg); xp.checkProgress(); }));
@@ -434,6 +441,7 @@ news.startNewsSchedule();
 bedroom.startBedroomSchedule();
 gym.startGarminSchedule();
 kitchen.startKitchenSchedule();
+garden.startGardenSchedule(() => xp.checkProgress());
 // Each minute: routine reminders, new badges and level-ups.
 const progressTick = () => {
   try { routines.routineReminders(); gym.gymReminders(); kitchen.kitchenReminders(); xp.checkProgress(); } catch (e) { console.warn('[progress]', e); }
